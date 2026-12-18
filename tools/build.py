@@ -20,7 +20,7 @@ def rsub(pat, new, n=1, flags=0):
 
 # ---------- content: ranks, quests, bingo, bosses, badges, monsters, months, shop, timer ----------
 a = s.index('const RANKS=')
-b = s.index('const PH=['); b = s.index('\n', b) + 1
+b = s.index('const PH='); b = s.index('\n', b) + 1
 s = s[:a] + open(os.path.join(HERE, 'content.js')).read() + s[b:]
 
 # ---------- the tour map ----------
@@ -68,6 +68,8 @@ rep("PK='pq-player:'+K", "PK='gq-player:'+K")
 rep("window.__pqWho='pq-who:'+K;window.__pqRK='pq-roster:'+K;", "window.__pqWho='gq-who:'+K;window.__pqRK='gq-roster:'+K;")
 # the first player's picture is the guitar girl
 rep("const PID=window.__pqPlayer||'main',DEF_AV='a',", "const PID=window.__pqPlayer||'main',DEF_AV='b',")
+# one level in Guitar Quest
+rep("const LEVELS=[['b','Beginner'],['','Intermediate']];", "const LEVELS=null;")
 assert not re.search(r"'a?pq-", s), 'piano storage key left'
 
 # the family document says which game it belongs to
@@ -133,19 +135,10 @@ rep("title:'Redeem this treasure?'", "title:'Get this prize?'")
 rep('Steady practice, 5 days a week, comes to about 140–150 coins (about $35–40) a month.', 'Steady practice, 15 minutes 5 days a week, comes to about 135–150 coins (about $35) a month.')
 
 # ---------- words an 8-year-old reads on her own ----------
-rep("Roll the d20 once a day for a surprise challenge. A natural 20 is a critical hit worth double XP.", "Roll the 20-sided die once a day for a surprise challenge. Roll a 20 for double XP!")
-rep('Roll the d20">', 'Roll the 20-sided die">')
+rep("Roll the 20-sided die once a day for a surprise challenge. Roll a 20 for a critical hit: double XP!", "Roll the 20-sided die once a day for a surprise challenge. Roll a 20 for double XP!")
 rep("Critical hit for double XP!", "You rolled a 20! Double XP!")
-rep("You earn 1 coin for every 20 XP. Spending coins never lowers your rank, and coins roll over so you can save up for something big.",
-    "You get 1 coin for every 20 XP. Spending coins never lowers your rank. Save up for something big!")
-rep("Each bingo line earns 50 XP (up to 4 lines a week), and a full blackout board earns 100 more. Glowing squares are your closest bingo.",
-    "Each bingo line earns 50 XP (up to 4 lines a week). Fill the whole board for 100 more! Glowing squares are your closest bingo.")
 rep("Turn each song your teacher gives you into a boss and beat it in six stages, one stage every other day. A parent or your teacher judges the final battle, and a win is worth 150 XP.",
     "Each song your teacher gives you is a boss. Beat it in 6 stages, one stage every other day. A parent or your teacher judges the final battle. Win it for 150 XP!")
-rep("toast('Whoa, too fast! Really play it, then tap Hit.')", "toast('Too fast! Play it for real, then tap Hit.')")
-rep("Tap Hit each time you play it cleanly.", "Play it, then tap Hit. Do it again for the next hit.")
-# an 8-year-old taps every badge: keep Dad's approval list short
-rep("{label:'Okay',cls:'pri'}]});break}\n  modal({title:'Claim '+bd.n+'?'", "{label:'Okay',cls:'pri'}]});break}\n  if(Object.keys(S.pendB).length>=2){SND.soft();toast('You have 2 badges waiting for a parent. Show them first!');break}\n  modal({title:'Claim '+bd.n+'?'")
 
 # ---------- pop-up monsters name chords from her list ----------
 rep("W.ch[c.c][0]+(st==='fight'?", "wtext(c)+(st==='fight'?")
@@ -156,7 +149,6 @@ rep('<h3>Reward shop</h3>', """<h3>Her chords</h3><p class="muted small">Pop-up 
  <h3>Reward shop</h3>""")
 rep(" case 'pp-goal':{", """ case 'pp-chords':{const L=$('#chordsIn').value.split(',').map(x=>x.trim().slice(0,14).trim()).filter(Boolean).slice(0,12);if(!L.length){toast('Add at least one chord.');break}act(()=>{S.chords=L},{parent:true});renderParent();toast('Saved: '+L.join(', '));break}
  case 'pp-goal':{""")
-rep("toast(mx===1?'Warm-ups count once a day. Pick another quest!'", "toast(mx===1?'That one counts once a day. Pick another quest!'")
 
 # ---------- tuner (microphone, only while open) ----------
 s = s.replace("function sideFor(", open(os.path.join(HERE, 'tuner.js')).read() + "function sideFor(", 1)

@@ -20,6 +20,7 @@
  /* Which player this device is on. 'main' is the first player, saved under the family key; each other player has a save of their own. */
  const K=window.__pqKey,PK='gq-player:'+K;let p='main';try{const v=K&&localStorage.getItem(PK);if(/^p[a-z0-9]{6}$/.test(v||''))p=v}catch(e){}
  window.__pqPlayer=p;window.__pqDoc=K?(p==='main'?K:K+'-'+p):null;window.__pqPK=PK;window.__pqWho='gq-who:'+K;window.__pqRK='gq-roster:'+K;
+ let tr='';try{const r=JSON.parse(localStorage.getItem(window.__pqRK)||'null'),e=r&&r.players&&r.players[p];if(e&&e.tr==='b')tr='b'}catch(e){}window.__pqTrack=tr;
  window.__dbReady=new Promise(r=>{window.__resolveDb=r});
  window.claude={use:n=>n==='db'?window.__dbReady:Promise.resolve(null)};})();
 </script>
@@ -301,7 +302,7 @@ p{margin:0}button,input{font:inherit;color:inherit}button{cursor:pointer;-webkit
 </style>
 <section id="v-bosses" class="view g" hidden>
  <div class="vh"><h2>Boss battles</h2></div>
- <p>Each song your teacher gives you is a boss. Beat it in 6 stages, one stage every other day. A parent or your teacher judges the final battle. Win it for 150 XP!</p>
+ <p id="bossHelp">Each song your teacher gives you is a boss. Beat it in 6 stages, one stage every other day. A parent or your teacher judges the final battle. Win it for 150 XP!</p>
  <form id="bossForm" class="addf"><label for="bossName" class="sr">Song name</label><input id="bossName" maxlength="60" placeholder="Name of a song you're learning" autocomplete="off"><button class="btn pri" type="submit">Summon boss</button></form>
  <div id="bosses" class="bosses"></div>
  <h2 class="sh" style="margin-top:30px">Wild monster journal</h2>
@@ -493,7 +494,8 @@ button,.qb,.bq,.bd,.chk{touch-action:manipulation;-webkit-user-select:none;user-
 .plform{display:grid;gap:8px;margin-top:10px;background:var(--night);border-radius:14px;padding:12px}
 .avpick{display:flex;flex-wrap:wrap;gap:10px}
 .avb{width:72px;height:72px;border-radius:16px;border:2px solid var(--line);background:var(--panel);padding:4px;display:grid;place-items:center}
-.avb.on{border-color:var(--gold);background:var(--panel2)}.avb img{width:60px;height:60px;object-fit:contain}.avb .avl{width:52px;height:52px;font-size:18px}
+.avb.on{border-color:var(--gold);background:var(--panel2)}
+.lvpick{display:flex;gap:6px;flex-wrap:wrap}.lvb{min-height:44px;padding:8px 16px;border-radius:12px;border:2px solid var(--line);background:var(--panel);font-weight:800}.lvb.on{border-color:var(--gold);background:var(--panel2);color:var(--gold)}.avb img{width:60px;height:60px;object-fit:contain}.avb .avl{width:52px;height:52px;font-size:18px}
 @media (min-width:700px){.pkbox{width:min(100%,600px);gap:16px}.pkb{min-height:120px;padding:14px 24px;gap:22px}.pkav{width:96px;height:96px}.pkb .avl.pkav{width:84px;height:84px;margin:6px;font-size:38px}.pkn b{font-size:30px}.pkn small{font-size:18px}}
 </style>
 <div id="toast" class="toast" role="status" hidden></div>
@@ -815,11 +817,17 @@ async function connect(){let db=null;try{db=await window.claude?.use?.('db')}cat
 const syncNote=()=>sync==='saved'||sync==='saving'?'Progress syncs to every device that opened your family link.':'Right now progress is saved on this device only. It syncs again once the internet is back.';
 
 /* ---------- players: each has their own save; the list, pictures, order and parent code are shared by the family ---------- */
+const BEGIN=window.__pqTrack==='b';
+/* levels a parent can pick for each player (Guitar Quest has one level, so none) */
+const LEVELS=null;
+function trackUI(){if(!BEGIN)return;const f=$('[data-act=plan][data-p=full]'),h=$('[data-act=plan][data-p=short]');if(f)f.textContent='15 min';if(h)h.textContent='Busy day · 8';
+ const bh=$('#bossHelp');if(bh)bh.textContent='Each song your teacher gives you is a boss. Beat it in 6 stages, one stage every other day. A parent or your teacher judges the final battle. Win it for 150 XP!';
+ const bn=$('#bossName');if(bn)bn.placeholder="Name of a song you're learning"}
 const PID=window.__pqPlayer||'main',DEF_AV='b',AVS=['a','b','c'];
 function normRoster(r){if(!r||typeof r!=='object'||!r.players||typeof r.players!=='object')return null;const P={};
  for(const [id,p] of Object.entries(r.players)){if(!(id==='main'||/^p[a-z0-9]{6}$/.test(id))||!p||typeof p!=='object')continue;
   const q=p.s&&typeof p.s==='object'?{r:Math.max(0,Math.min(RANKS.length-1,Math.round(+p.s.r)||0)),L:Math.max(1,Math.round(+p.s.L)||1),p:Math.max(0,Math.round(+p.s.p)||0)}:null;
-  P[id]={n:String(p.n||'').slice(0,20),av:AVS.includes(p.av)?p.av:'x',o:+p.o||0,s:q,gone:!!p.gone}}
+  P[id]={n:String(p.n||'').slice(0,20),av:AVS.includes(p.av)?p.av:'x',o:+p.o||0,s:q,gone:!!p.gone,tr:p.tr==='b'?'b':''}}
  return{players:P,pin:/^\d{4}$/.test(r.pin||'')?r.pin:''}}
 let RO=null;try{RO=normRoster(JSON.parse(localStorage.getItem(window.__pqRK)||'null'))}catch(e){}
 const ppin=()=>(RO&&RO.pin)||S.pin;
@@ -856,29 +864,32 @@ function queueSum(){if(!RO||!RO.players[PID])return;clearTimeout(sumT);sumT=setT
  const q=liveSum(),o=RO.players[PID].s;if(!o||o.r!==q.r||o.L!==q.L||o.p!==q.p)window.__pqRoster.write({players:{[PID]:{s:q}}})},2500)}
 function onRoster(r){const n=normRoster(r);if(!n)return;RO=n;
  if(PID!=='main'&&RO.players.main&&(!RO.players[PID]||RO.players[PID].gone)){try{localStorage.setItem(window.__pqPK,'main')}catch(e){}location.reload();return}
+ /* a parent changed this player's level: reload with the right quests */
+ if(LEVELS&&RO.players[PID]&&(RO.players[PID].tr||'')!==(window.__pqTrack||'')){try{localStorage.setItem(window.__pqPK,PID)}catch(e){}location.reload();return}
  renderName();renderPend();if(!$('#who').hidden)openWho();
  const fe=document.activeElement;if(!$('#parentOv').hidden&&isUnlocked()&&!(fe&&fe.closest&&fe.closest('#pBody input,#pBody select')))renderParent();
  maybeWho();queueSum()}
 addEventListener('roster-update',e=>onRoster(e.detail));
 /* Parent corner: add, rename, reorder and remove players */
-let plEd=null,plAv=null;
+let plEd=null,plAv=null,plLv=null;
 async function plWrite(patch,msg){const R=window.__pqRoster;if(!R){toast('Players need the internet. Try again in a moment.');return false}
  if(!RO){patch.players=Object.assign({main:Object.assign({n:(PID==='main'&&S.name)||'Player 1',av:DEF_AV,o:0},PID==='main'?{s:liveSum()}:{})},patch.players);if(!patch.pin&&S.pin)patch.pin=S.pin}
  if(!await R.write(patch)){toast("Couldn't save. Check the internet and try again.");return false}
  if(msg)toast(msg);return true}
-async function addPlayer(n,av){const R=window.__pqRoster;if(!R){toast('Adding a player needs the internet.');return false}
+async function addPlayer(n,av,tr){const R=window.__pqRoster;if(!R){toast('Adding a player needs the internet.');return false}
  const o=playerList().length,back=RO&&Object.entries(RO.players).find(([,p])=>p.gone&&p.n.toLowerCase()===n.toLowerCase());
- if(back)return plWrite({players:{[back[0]]:{n,av,o,gone:false}}},n+' is back, with all their progress.');
+ if(back)return plWrite({players:{[back[0]]:Object.assign({n,av,o,gone:false},LEVELS?{tr}:{})}},n+' is back, with all their progress.');
  const id='p'+Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>'abcdefghijklmnopqrstuvwxyz0123456789'[x%36]).join('');
  if(!await R.newPlayer(id,{name:n,pin:ppin(),goal:S.goal,cap:S.cap,shop:S.shop?JSON.parse(JSON.stringify(S.shop)):null})){toast("Couldn't add the player. Check the internet and try again.");return false}
- return plWrite({players:{[id]:{n,av,o}}},n+' was added. Tap the picture at the top to switch players.')}
+ return plWrite({players:{[id]:Object.assign({n,av,o},LEVELS?{tr}:{})}},n+' was added. Tap the picture at the top to switch players.')}
 function plSection(){if(!window.__pqKey)return'';const L=playerList(),ed=plEd&&plEd!=='new'?L.find(p=>p.id===plEd):null,adding=plEd==='new';
- const used=new Set(L.map(p=>p.av)),av=plAv||(ed?ed.av:(AVS.find(a=>!used.has(a))||'x'));
+ const used=new Set(L.map(p=>p.av)),av=plAv||(ed?ed.av:(AVS.find(a=>!used.has(a))||'x')),lv=plLv!==null?plLv:(ed?(ed.tr||''):'b');
  const form=(adding||ed)?`<div class="plform"><label for="plName">${ed?'Name':'First name'}</label><input id="plName" maxlength="20" autocomplete="off" value="${esc(ed?ed.n:'')}">
  <span class="fl">Picture</span><div class="avpick">${[...AVS,'x'].map((a,i)=>`<button class="avb${a===av?' on':''}" data-act="pp-pl-av" data-av="${a}" aria-pressed="${a===av}" aria-label="${a==='x'?'First letter of the name':'Picture '+(i+1)}">${a==='x'?'<span class="avl">Aa</span>':`<img src="art/av-${a}.png" alt="">`}</button>`).join('')}</div>
+ ${LEVELS?`<span class="fl">Level</span><div class="lvpick" role="group" aria-label="Level">${LEVELS.map(([v,l])=>`<button class="lvb${v===lv?' on':''}" data-act="pp-pl-lv" data-lv="${v}" aria-pressed="${v===lv}">${l}</button>`).join('')}</div><p class="muted small">Beginner is for someone just starting: finger warm-ups, finding notes, one hand at a time, 15-minute sessions. Intermediate is for someone who already reads music: scales, longer pieces and harder challenges.</p>`:''}
  <div class="row"><button class="btn pri sm" data-act="pp-pl-save">${ed?'Save':'Add player'}</button><button class="btn ghost sm" data-act="pp-pl-cancel">Cancel</button>${ed&&ed.id!=='main'?`<button class="btn ghost sm" data-act="pp-pl-rm" data-id="${ed.id}">Remove</button>`:''}</div></div>`:'';
  return `<h3>Players</h3><p class="muted small">Each player has their own quests, XP, coins, badges and prizes. The family link and parent code are shared. When the game opens, each player taps their name.</p>
- <ul class="plist pls">${L.map((p,i)=>`<li>${avHTML(p,'lav')}<span>${esc(p.n||'Player')}<em>${p.id===PID?'Playing on this device now':esc(rankLine(p))}</em></span>${i?`<button class="btn ghost sm" data-act="pp-pl-up" data-id="${p.id}" aria-label="Move ${esc(p.n)} up">Move up</button>`:''}<button class="btn ghost sm" data-act="pp-pl-edit" data-id="${p.id}">Edit</button></li>`).join('')}</ul>
+ <ul class="plist pls">${L.map((p,i)=>`<li>${avHTML(p,'lav')}<span>${esc(p.n||'Player')}<em>${p.id===PID?'Playing on this device now':esc(rankLine(p))}${LEVELS?' · '+(p.tr==='b'?'Beginner':'Intermediate'):''}</em></span>${i?`<button class="btn ghost sm" data-act="pp-pl-up" data-id="${p.id}" aria-label="Move ${esc(p.n)} up">Move up</button>`:''}<button class="btn ghost sm" data-act="pp-pl-edit" data-id="${p.id}">Edit</button></li>`).join('')}</ul>
  ${form||(L.length<6?'<div class="row"><button class="btn sm" data-act="pp-pl-new">Add a player</button></div>':'')}`}
 
 /* ---------- sound ---------- */
@@ -1097,7 +1108,7 @@ function renderParent(){const B=$('#pBody');clearTimeout(lkT);
  <div class="frow"><input id="chordsIn" maxlength="140" value="${esc(herChords().join(', '))}" aria-label="Her chords"></div>
  <p class="muted small">During a chord battle she can tap Listen: the microphone counts her strums and checks the chord. Easy forgives buzzing and muted strings (6 of 10 strums sounding right is enough). Medium wants 8 of 10. The Hit button always works too.</p>
  <div class="frow"><label class="fl">Listening<select id="lsIn">${[['easy','Easy (beginner)'],['medium','Medium'],['off','Off']].map(([v,l])=>`<option value="${v}"${(S.listen||'easy')===v?' selected':''}>${l}</option>`).join('')}</select></label><button class="btn" data-act="pp-chords" style="align-self:end">Save</button></div>
- <h3>Reward shop</h3><p class="muted small">Name and coin price for each prize. She earns 1 coin per 20 XP. Steady practice, 15 minutes 5 days a week, comes to about 135–150 coins (about $35) a month.</p>
+ <h3>Reward shop</h3><p class="muted small">Name and coin price for each prize. She earns 1 coin per 20 XP. ${BEGIN?'Steady practice, 15 minutes 5 days a week, comes to about 135–150 coins (about $35) a month.':'Steady practice, 15 minutes 5 days a week, comes to about 135–150 coins (about $35) a month.'}</p>
  <div id="shopEd" style="display:grid;gap:8px">${shop().map(shopRow).join('')}</div>
  <div class="row"><button class="btn sm" data-act="pp-shop-add">Add reward</button><button class="btn pri sm" data-act="pp-shop-save">Save shop</button><button class="btn ghost sm" data-act="pp-shop-reset">Restore default shop</button></div>
  ${plSection()}
@@ -1178,17 +1189,18 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'parent':$('#parentOv').hidden=false;renderParent();break;
  case 'who':openWho();break;
  case 'who-pick':pickPlayer(b.dataset.id);break;
- case 'pp-pl-new':plEd='new';plAv=null;renderParent();setTimeout(()=>{const i=$('#plName');if(i)i.focus()},40);break;
- case 'pp-pl-edit':plEd=b.dataset.id;plAv=null;renderParent();setTimeout(()=>{const i=$('#plName');if(i)i.focus()},40);break;
- case 'pp-pl-cancel':plEd=null;plAv=null;renderParent();break;
+ case 'pp-pl-new':plEd='new';plAv=null;plLv=null;renderParent();setTimeout(()=>{const i=$('#plName');if(i)i.focus()},40);break;
+ case 'pp-pl-edit':plEd=b.dataset.id;plAv=null;plLv=null;renderParent();setTimeout(()=>{const i=$('#plName');if(i)i.focus()},40);break;
+ case 'pp-pl-cancel':plEd=null;plAv=null;plLv=null;renderParent();break;
  case 'pp-pl-av':plAv=b.dataset.av;$$('.avb').forEach(x=>{const on=x.dataset.av===plAv;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)});break;
+ case 'pp-pl-lv':plLv=b.dataset.lv;$$('.lvb').forEach(x=>{const on=x.dataset.lv===plLv;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)});break;
  case 'pp-pl-up':{const L=playerList(),i=L.findIndex(p=>p.id===b.dataset.id);if(i<1)break;[L[i-1],L[i]]=[L[i],L[i-1]];
   plWrite({players:Object.fromEntries(L.map((p,j)=>[p.id,{o:j}]))}).then(ok=>{if(ok)renderParent()});break}
  case 'pp-pl-save':{const n=($('#plName').value||'').trim().replace(/\s+/g,' ').slice(0,20);if(!n){toast('Type a first name.');break}
-  const on=$('.avb.on'),av=on?on.dataset.av:'x';
+  const on=$('.avb.on'),av=on?on.dataset.av:'x',lb=$('.lvb.on'),tr=lb?lb.dataset.lv:'';
   if(playerList().some(p=>p.id!==plEd&&(p.n||'').toLowerCase()===n.toLowerCase())){toast('There is already a player named '+n+'.');break}
-  b.disabled=true;const fin=ok=>{b.disabled=false;if(ok){plEd=null;plAv=null;renderParent()}};
-  if(plEd&&plEd!=='new')plWrite({players:{[plEd]:{n,av}}},'Saved.').then(fin);else addPlayer(n,av).then(fin);break}
+  b.disabled=true;const fin=ok=>{b.disabled=false;if(ok){plEd=null;plAv=null;plLv=null;renderParent()}};
+  if(plEd&&plEd!=='new')plWrite({players:{[plEd]:Object.assign({n,av},LEVELS?{tr}:{})}},'Saved.').then(fin);else addPlayer(n,av,tr).then(fin);break}
  case 'pp-pl-rm':{const p=playerList().find(x=>x.id===b.dataset.id);if(!p||p.id==='main')break;
   modal({title:'Remove '+p.n+'?',body:'<p>'+esc(p.n)+' leaves the player list. Their progress is kept: add a player with the same name to bring it all back.</p>',
    actions:[{label:'Keep',cls:'pri'},{label:'Remove',cls:'ghost',fn:()=>{plWrite({players:{[p.id]:{gone:true}}},p.n+' was removed.').then(ok=>{if(ok){plEd=null;renderParent()}})}}]});break}
@@ -1246,7 +1258,7 @@ let lastDay=dkey();
 function start(d){d=d||{};loadLocal();
  if(d.S){const h=norm(d.S);if(h.updatedAt>S.updatedAt)S=h}
  if(d.T&&PLANS[d.T.p]){T=Object.assign(T,d.T);if(T.run){T.st=Date.now();tI=setInterval(tick,500)}}
- show(location.hash.slice(1));render();renderTimer();renderMute();setSync('local');connect();loadArt();maybeWho();
+ show(location.hash.slice(1));render();renderTimer();renderMute();setSync('local');connect();loadArt();maybeWho();trackUI();
  if(window.claude&&window.claude.hot&&window.claude.hot.snapshot)window.claude.hot.snapshot(()=>({S:{...S,pin:''},T:{...T,el:tEl(),st:0}}));
  setInterval(()=>{if(dkey()!==lastDay){lastDay=dkey();render()}},60000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(dkey()!==lastDay){lastDay=dkey();render()}if(T.run)renderTimer();renderPend()}})}
