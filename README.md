@@ -30,10 +30,13 @@ To add another device later, open **Parent corner → Add a device** for the lin
 ## How it's built
 
 - `index.html`: the whole game, generated from Piano Quest's engine with guitar content, a tour map and rock theme.
-- **Chord listening:** in a chord battle she can tap Listen. The microphone counts strums and checks each one against the chords in her list (Parent corner → Her chords), forgiving buzzing and muted strings on Easy. The Hit button always works too. Code: `tools/listen.js`.
 - `cloud.js`: connects to Firestore (anonymous sign-in, no account for the player), runs first-time setup, and sends a family link opened in the wrong game to the right one.
 - `firebase-config.js`, `firestore.rules`: same Firebase project and rules as Piano Quest.
 - `sw.js`: lets the game open offline. **Bump `VERSION` whenever you change any file.** It only clears its own `gq-` caches, so it never touches Piano Quest's.
 - `art/`: the painted art (map, venues, marker, monsters, badges, coin, chest, die and crest). If a file fails to load, the game falls back to its drawn-in-code version.
 - `icons/`: Home Screen icons.
 - `vendor/`: Firebase SDK 13.4.0 and a QR code generator.
+
+### Players
+
+One family link can hold several players. The first player's save is the family document itself, so a family set up before players existed keeps all its progress. Each added player gets a save of their own (`<family ID>-<player ID>`), and the shared list of names, pictures (`art/av-a.png`, `av-b.png`, `av-c.png`), order and the family's parent code lives in `<family ID>-roster`. Each device remembers which player it is on; when there is more than one player, the game opens on a *Who's playing?* screen, and the player's picture at the top switches players. A parent adds, renames, reorders and removes players in the Parent corner. Removing a player only hides them: adding the same name again brings their progress back.

@@ -2,7 +2,7 @@
 usage: python3 build.py <piano index.html> <out dir>
 Every replacement must match exactly the expected number of times, so engine changes in the piano game surface here as errors."""
 import re, sys, os
-SRC, OUT = sys.argv[1], sys.argv[2]  # e.g. python3 tools/build.py ../piano-quest/index.html .
+SRC, OUT = sys.argv[1], sys.argv[2]
 HERE = os.path.dirname(os.path.abspath(__file__))
 s = open(SRC).read()
 
@@ -64,6 +64,10 @@ rep("localStorage.getItem('pq-dev')", "localStorage.getItem('gq-dev')")
 rep("localStorage.setItem('pq-dev',d)", "localStorage.setItem('gq-dev',d)")
 rep("localStorage.getItem('apq-lock')", "localStorage.getItem('agq-lock')")
 rep("localStorage.setItem('apq-lock'", "localStorage.setItem('agq-lock'")
+rep("PK='pq-player:'+K", "PK='gq-player:'+K")
+rep("window.__pqWho='pq-who:'+K;window.__pqRK='pq-roster:'+K;", "window.__pqWho='gq-who:'+K;window.__pqRK='gq-roster:'+K;")
+# the first player's picture is the guitar girl
+rep("const PID=window.__pqPlayer||'main',DEF_AV='a',", "const PID=window.__pqPlayer||'main',DEF_AV='b',")
 assert not re.search(r"'a?pq-", s), 'piano storage key left'
 
 # the family document says which game it belongs to
@@ -209,3 +213,12 @@ assert not left, 'left: %r' % left
 os.makedirs(OUT, exist_ok=True)
 open(os.path.join(OUT, 'index.html'), 'w').write(s)
 print('guitar index.html', len(s), 'bytes')
+
+# ---------- cloud.js: the piano file with this game's name and storage key ----------
+c = open(os.path.join(os.path.dirname(os.path.abspath(SRC)), 'cloud.js')).read()
+for a, b in [("const APP = 'piano';", "const APP = 'guitar';"), ("const FAMILY = 'pq-family';", "const FAMILY = 'gq-family';"),
+             ("(a guitar link in Piano Quest, say)", "(a piano link in Guitar Quest, say)")]:
+    assert c.count(a) == 1, a
+    c = c.replace(a, b)
+open(os.path.join(OUT, 'cloud.js'), 'w').write(c)
+print('guitar cloud.js', len(c), 'bytes')
