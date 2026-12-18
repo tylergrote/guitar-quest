@@ -187,6 +187,21 @@ rep(" case 'pp-chords':{", """ case 'tuner':openTuner();break;
  case 'tn-log':{$('#tunerOv').hidden=true;const q=document.querySelector('[data-act=q][data-id=tune]');if(q)q.click();break}
  case 'pp-chords':{""")
 
+# ---------- listening in monster battles (microphone only while she taps Listen) ----------
+s = s.replace("function sideFor(", open(os.path.join(HERE, 'listen.js')).read() + "function sideFor(", 1)
+rep(' <div id="wTimeWrap" hidden>', ' <div id="wLs" class="wls" hidden><button class="btn" data-act="w-listen" id="wLsBtn">Listen with the mic</button><p id="wLsTxt" aria-live="polite"></p></div>\n <div id="wTimeWrap" hidden>')
+rep(" const tw=$('#wTimeWrap');tw.hidden=st!=='fight';", " const tw=$('#wTimeWrap');tw.hidden=st!=='fight';$('#wLs').hidden=!(st==='fight'&&lsRule(c)&&(S.listen||'easy')!=='off');if(st!=='fight'&&LS.on)lsStop();")
+rep("wtext(c)+(st==='fight'?'. Play it, then tap Hit. Do it again for the next hit.'", "wtext(c)+(st==='fight'?(lsRule(c)&&(S.listen||'easy')!=='off'?'. Tap Listen and play it, or tap Hit when you do.':'. Play it, then tap Hit. Do it again for the next hit.')")
+rep(" case 'tuner':openTuner();break;", " case 'w-listen':if(LS.on)lsStop();else lsStart();break;\n case 'tuner':openTuner();break;")
+rep("pin:'',name:'',app:'guitar',chords:null,roll:null", "pin:'',name:'',app:'guitar',chords:null,listen:'easy',roll:null")
+rep("s.arch=+s.arch||0;s.app='guitar';", "s.arch=+s.arch||0;s.app='guitar';s.listen=['easy','medium','off'].includes(s.listen)?s.listen:'easy';")
+rep("""<div class="frow"><input id="chordsIn" maxlength="140" value="${esc(herChords().join(', '))}" aria-label="Her chords"><button class="btn" data-act="pp-chords">Save</button></div>""",
+    """<div class="frow"><input id="chordsIn" maxlength="140" value="${esc(herChords().join(', '))}" aria-label="Her chords"></div>
+ <p class="muted small">During a chord battle she can tap Listen: the microphone counts her strums and checks the chord. Easy forgives buzzing and muted strings (6 of 10 strums sounding right is enough). Medium wants 8 of 10. The Hit button always works too.</p>
+ <div class="frow"><label class="fl">Listening<select id="lsIn">${[['easy','Easy (beginner)'],['medium','Medium'],['off','Off']].map(([v,l])=>`<option value="${v}"${(S.listen||'easy')===v?' selected':''}>${l}</option>`).join('')}</select></label><button class="btn" data-act="pp-chords" style="align-self:end">Save</button></div>""")
+rep("act(()=>{S.chords=L},{parent:true});renderParent();toast('Saved: '+L.join(', '));", "const lv=$('#lsIn').value;act(()=>{S.chords=L;S.listen=['easy','medium','off'].includes(lv)?lv:'easy'},{parent:true});renderParent();toast('Saved: '+L.join(', ')+' · listening '+lv);")
+rep(".tnm{position:relative;", ".wls{margin:6px 0 8px}#wLsBtn.on{border-color:var(--mint);color:var(--mint)}#wLsTxt{min-height:1.4em;margin:6px 0 0;font-weight:800}\n.tnm{position:relative;")
+
 # ---------- checks: nothing piano or fantasy left in what she reads ----------
 left = [w for w in ['piano','Piano','realm','Realm','castle','Castle','Maestro','cottage','Cottage','theater day','Theater day','treasure','Treasure','Broadway','sight-read','Sight-read','pedal','keyboard','Keyboard']
         if w in s]

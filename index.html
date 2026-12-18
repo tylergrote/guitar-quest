@@ -393,6 +393,7 @@ button,.qb,.bq,.bd,.chk{touch-action:manipulation;-webkit-user-select:none;user-
 #fx{position:fixed;inset:0;pointer-events:none;z-index:50;overflow:hidden}
 .cf{position:absolute;top:-14px;width:8px;height:13px;border-radius:2px;animation:fall 2s linear forwards}@keyframes fall{to{transform:translate(var(--dx),105vh) rotate(var(--r))}}
 .fxp{position:absolute;transform:translate(-50%,0);font:800 22px Nunito,sans-serif;color:var(--gold);text-shadow:0 2px 0 #3a2600;animation:rise 1.1s ease-out forwards}@keyframes rise{to{transform:translate(-50%,-64px);opacity:0}}
+.wls{margin:6px 0 8px}#wLsBtn.on{border-color:var(--mint);color:var(--mint)}#wLsTxt{min-height:1.4em;margin:6px 0 0;font-weight:800}
 .tnm{position:relative;width:min(300px,80vw);height:min(150px,40vw);margin:8px auto 0;border-radius:300px 300px 0 0;overflow:hidden;background:conic-gradient(from -60deg at 50% 100%,#ff6f91 0deg 51.6deg,#7fe3c4 51.6deg 68.4deg,#ff6f91 68.4deg 120deg,transparent 120deg)}
 .tnm::after{content:'';position:absolute;left:50%;bottom:0;width:72%;height:72%;transform:translateX(-50%);border-radius:300px 300px 0 0;background:var(--panel)}
 .tnm.ok{filter:drop-shadow(0 0 14px #7fe3c4)}
@@ -440,6 +441,7 @@ button,.qb,.bq,.bd,.chk{touch-action:manipulation;-webkit-user-select:none;user-
  <button class="ib wx" data-act="w-hide" aria-label="Hide for now">×</button>
  <p class="wtag" id="wTag">Wild encounter</p><div class="wmon" id="wMon"></div><h2 id="wTitle"></h2><p id="wText"></p>
  <div class="whp" id="wHp" aria-hidden="true"></div>
+ <div id="wLs" class="wls" hidden><button class="btn" data-act="w-listen" id="wLsBtn">Listen with the mic</button><p id="wLsTxt" aria-live="polite"></p></div>
  <div id="wTimeWrap" hidden><div class="bar"><i id="wTime"></i></div><p class="muted small" id="wClock"></p></div>
  <p class="muted small" id="wJournal"></p>
  <div class="mact wact" id="wAct"></div></div></div>
@@ -575,14 +577,93 @@ function openTuner(){tnWatch();TN.lock=-1;TN.done=new Set();TN.hold=0;TN.last=[]
 /* stop listening whenever the tuner closes (× button, Escape, anything) or the app goes to the background */
 function tnWatch(){if(TN.obs)return;const o=$('#tunerOv');TN.obs=new MutationObserver(()=>{if(o.hidden)tnStop()});TN.obs.observe(o,{attributes:true,attributeFilter:['hidden']})}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&TN.on){tnStop();const s=$('#tnSay');if(s)s.textContent='Paused. Tap Start to listen again.'}});
+/* ---------- chord listening in monster battles: microphone on only while she taps Listen; nothing is recorded or sent ----------
+   Strums: onsets from spectral flux. Chord per strum: spectral peaks (fine resolution) -> pitch classes, with her guitar's tuning
+   offset allowed for -> compared ONLY against the chords in her list (Parent corner), with overtones counted. Forgiving by default. */
+const LS={on:false,ctx:null,stream:null,small:null,big:null,fd:null,td:null,prev:null,flux:[],fm:0,fn:0,lastOn:-9,pend:null,timer:0,
+ off:[],hist:[],key:'',msg:''};
+const NOTE_IX={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+function chordParse(name){const m=/^\s*([A-Ga-g])([#♯b♭]?)\s*(.*)$/.exec(name||'');if(!m)return null;
+ let r=NOTE_IX[m[1].toUpperCase()];if(m[2]==='#'||m[2]==='♯')r++;if(m[2]==='b'||m[2]==='♭')r--;r=(r+12)%12;
+ const q=m[3].toLowerCase().replace(/\s+/g,'');let iv=[0,4,7];
+ if(/^(m|min|minor)(?!aj)/.test(q))iv=[0,3,7];if(/sus2/.test(q))iv=[0,2,7];if(/sus4|^sus/.test(q))iv=[0,5,7];
+ if(/maj7/.test(q))iv=iv.concat(11);else if(/7/.test(q))iv=iv.concat(10);return {r,iv}}
+function chordTpl(p){const v=new Float64Array(12);for(const i of p.iv)[[1,1],[2,.6],[3,.45],[4,.3],[5,.2]].forEach(([h,w])=>{v[(p.r+i+Math.round(12*Math.log2(h)))%12]+=w});v[p.r]+=.4;
+ const n=Math.hypot(...v);return v.map(x=>x/n)}
+function fftMag(x,n){const re=new Float64Array(n),im=new Float64Array(n),L=x.length;for(let i=0;i<L;i++)re[i]=x[i]*(0.5-0.5*Math.cos(2*Math.PI*i/(L-1)));
+ for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t}}
+ for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<len/2;k++){const u=i+k,v=u+len/2,tr=re[v]*cr-im[v]*ci,ti=re[v]*ci+im[v]*cr;re[v]=re[u]-tr;im[v]=im[u]-ti;re[u]+=tr;im[u]+=ti;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}}
+ const m=new Float64Array(n/2);for(let i=0;i<n/2;i++)m[i]=Math.hypot(re[i],im[i]);return m}
+function strumPeaks(x,sr){const n=65536,X=fftMag(x,n),lo=Math.floor(70*n/sr),hi=Math.ceil(1400*n/sr),sl=Array.from(X.slice(lo,hi)).sort((a,b)=>a-b),floor=sl[sl.length>>1]*4,out=[];
+ for(let k=lo+1;k<hi-1;k++)if(X[k]>X[k-1]&&X[k]>=X[k+1]&&X[k]>floor){const a=Math.log(X[k-1]),b=Math.log(X[k]),c=Math.log(X[k+1]),p=.5*(a-c)/(a-2*b+c);out.push([(k+p)*sr/n,X[k]])}
+ return out}
+function strumOffset(pk){let s=0,w=0;for(const[f,m]of pk){const c=1200*Math.log2(f/440),d=c-100*Math.round(c/100);s+=d*m;w+=m}return w?s/w:0}
+function strumChroma(pk,off){const c=new Float64Array(12);for(const[f,m]of pk){const semi=12*Math.log2(f/261.6256)-off/100,r=Math.round(semi);if(Math.abs(semi-r)>.35)continue;c[((r%12)+12)%12]+=Math.sqrt(m)/Math.sqrt(f/100)}
+ const n=Math.hypot(...c)||1;return c.map(x=>x/n)}
+/* what one strum sounds like, among her chords: [best name, best score, score of each of her chords] */
+function judgeStrum(x,sr){const pk=strumPeaks(x,sr);if(pk.length<2)return null;
+ LS.off.push(strumOffset(pk));if(LS.off.length>15)LS.off.shift();const off=[...LS.off].sort((a,b)=>a-b)[LS.off.length>>1];
+ const ch=strumChroma(pk,off),sc={};let best=null,bs=-1;
+ for(const nm of herChords()){const p=chordParse(nm);if(!p)continue;const t=chordTpl(p);let s=0;for(let i=0;i<12;i++)s+=ch[i]*t[i];sc[nm]=s;if(s>bs){bs=s;best=nm}}
+ return best?{best,bs,sc}:null}
+function lsMatch(j,target){if(!j||!(target in j.sc))return false;const easy=(S.listen||'easy')!=='medium',t=j.sc[target];
+ return easy?(t>=.6&&t>=j.bs-.03):(t>=.7&&j.best===target)}
+function lsRule(c){const r=WILD[c.m-1].ch[c.c][2];return r||''}
+function lsChords(c){const L=herChords(),n=L.length,i=hash('c'+c.t0)%n,j=n>1?(i+1+hash('d'+c.t0)%(n-1))%n:i;return [L[i],L[j]]}
+function lsSay(t){LS.msg=t;const e=$('#wLsTxt');if(e)e.textContent=t}
+function lsHit(){const c=S.wild.cur;if(!c||c.won||!c.fight)return;if(Date.now()-c.last<WGAP)return false;const b=document.querySelector('#wAct [data-act=w-hit]');if(b){b.click();LS.hist=[];return true}return false}
+function lsUpdate(j){const c=S.wild.cur;if(!c)return;const [C,D]=lsChords(c),rule=lsRule(c),need=(S.listen||'easy')==='medium'?8:6;
+ const name=x=>x&&x.best?x.best:'?';LS.hist.push(j);
+ const mC=LS.hist.filter(x=>lsMatch(x,C)).length;
+ if(rule==='c10'){const n=LS.hist.length;
+  if(n>=10){if(mC>=need){lsSay('That\'s 10 strums of '+C+'!');if(lsHit()===false){lsSay('That\'s 10! Tap Hit for this one.')}}
+   else{lsSay('I heard 10 strums, but not much '+C+'. Check your fingers and go again, or tap Hit if you played it.');LS.hist=[]}return}
+  lsSay('Strums: '+n+' of 10 · '+mC+' sounded like '+C+(j&&!lsMatch(j,C)?' (that one sounded like '+name(j)+')':''));return}
+ if(rule==='c1'){if(lsMatch(j,C)){if(lsHit()!==false)lsSay('I heard '+C+'! Hit!');else lsSay('I heard '+C+'! Do it again in a moment.')}else{lsSay(j?'That sounded like '+name(j)+'. Try '+C+'!':'I couldn\'t hear a chord. Strum a bit louder.')}LS.hist=[];return}
+ const seq=LS.hist.map(x=>lsMatch(x,C)?'c':lsMatch(x,D)?'d':'');
+ if(rule==='sw5'){let sw=0,prev='';for(const s of seq){if(!s)continue;if(prev&&s!==prev)sw++;prev=s}
+  if(sw>=5){if(lsHit()!==false){lsSay('5 switches between '+C+' and '+D+'!');}}else lsSay('Switches: '+sw+' of 5 ('+C+' ↔ '+D+')');return}
+ if(rule==='cd'){const l=seq.filter(Boolean);if(l.length>=2&&l[l.length-2]==='c'&&l[l.length-1]==='d'){if(lsHit()!==false)lsSay('Nice change from '+C+' to '+D+'!');else lsSay('Nice change! Do it again in a moment.')}
+  else lsSay(seq[seq.length-1]==='c'?'Now change to '+D+'!':'Play '+C+', then change to '+D+'.');return}
+ if(rule==='c10d10'){let a=0,b=0,phase=0;for(const s of seq){if(phase===0){if(s==='c')a++;if(a>=need&&s==='d'){phase=1;b++}}else if(s==='d')b++}
+  if(b>=need){if(lsHit()!==false)lsSay(C+' and '+D+', done!')}else lsSay(C+': '+Math.min(a,10)+' · then '+D+': '+b);return}}
+function lsTick(){if(!LS.on)return;const c=S.wild.cur,o=$('#wild');
+ if(!c||c.won||!c.fight||o.hidden||wildExpired(c)||(c.t0+'')!==LS.key){lsStop();return}
+ const now=LS.ctx.currentTime,sr=LS.ctx.sampleRate;
+ LS.small.getFloatFrequencyData(LS.fd);const bin=sr/LS.small.fftSize,lo=Math.ceil(60/bin),hi=Math.floor(6000/bin);
+ if(!LS.prev)LS.prev=new Float32Array(LS.fd.length);let fx=0;
+ for(let k=lo;k<hi;k++){const L=Math.log1p(30*Math.pow(10,LS.fd[k]/20));const d=L-LS.prev[k];if(d>0)fx+=d;LS.prev[k]=L}
+ LS.small.getFloatTimeDomainData(LS.td);let rms=0;for(let i=0;i<LS.td.length;i++)rms+=LS.td[i]*LS.td[i];rms=Math.sqrt(rms/LS.td.length);
+ LS.fm+=(fx-LS.fm)*0.01;LS.flux.push([fx,now,rms]);if(LS.flux.length>40)LS.flux.shift();
+ const F=LS.flux,n=F.length;
+ if(LS.pend&&(now-LS.pend>=.45))lsJudge(LS.pend,LS.pend+.45);
+ if(n>=3){const [f1,t1,r1]=F[n-2],avg=F.reduce((s,x)=>s+x[0],0)/n,thr=avg*1.6+LS.fm*.4;
+  if(f1>thr&&f1>=F[n-3][0]&&f1>=F[n-1][0]&&r1>0.008&&t1-LS.lastOn>.12){if(LS.pend!=null)lsJudge(LS.pend,t1-.02);LS.lastOn=t1;LS.pend=t1}}}
+function lsJudge(t,end){LS.pend=null;const now=LS.ctx.currentTime,sr=LS.ctx.sampleRate;LS.big.getFloatTimeDomainData(LS.bd);
+ const len=LS.bd.length,i0=Math.max(0,len-Math.round((now-(t+.05))*sr)),i1=Math.min(len,len-Math.round((now-Math.min(end,t+.45))*sr));
+ const seg=i1-i0>=4096?LS.bd.subarray(i0,i1):LS.bd.subarray(Math.max(0,len-4096));
+ lsUpdate(judgeStrum(seg,sr))}
+async function lsStart(){if(LS.on)return;const c=S.wild.cur;if(!c||!c.fight)return;
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){lsSay('This browser can\'t use the microphone. Tap Hit when you play it.');return}
+ try{LS.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+ catch(e){lsSay('Listening needs the microphone. Ask a grown-up to allow it, or just tap Hit when you play it.');return}
+ const AC=window.AudioContext||window.webkitAudioContext;LS.ctx=new AC();await LS.ctx.resume();const src=LS.ctx.createMediaStreamSource(LS.stream);
+ LS.small=LS.ctx.createAnalyser();LS.small.fftSize=2048;LS.small.smoothingTimeConstant=0;LS.big=LS.ctx.createAnalyser();LS.big.fftSize=32768;src.connect(LS.small);src.connect(LS.big);
+ LS.fd=new Float32Array(LS.small.frequencyBinCount);LS.td=new Float32Array(LS.small.fftSize);LS.bd=new Float32Array(LS.big.fftSize);
+ Object.assign(LS,{on:true,prev:null,flux:[],fm:0,lastOn:-9,pend:null,hist:[],key:c.t0+''});
+ const [C,D]=lsChords(c),r=lsRule(c);lsSay(r==='sw5'||r==='cd'?'Listening… play '+C+', then '+D+'!':r==='c10d10'?'Listening… strum '+C+' 10 times, then '+D+'!':'Listening… strum '+C+'!');
+ const b=$('#wLsBtn');if(b){b.textContent='Stop listening';b.classList.add('on')}LS.timer=setInterval(lsTick,12)}
+function lsStop(){clearInterval(LS.timer);LS.on=false;if(LS.stream)LS.stream.getTracks().forEach(t=>t.stop());LS.stream=null;if(LS.ctx){LS.ctx.close().catch(()=>{});LS.ctx=null}
+ const b=$('#wLsBtn');if(b){b.textContent='Listen with the mic';b.classList.remove('on')}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&LS.on){lsStop();lsSay('Paused. Tap Listen to start again.')}});
 function sideFor(dk,n){if(n===20)return SIDE_CRIT;const d=parseD(dk),pool=SIDE.filter(x=>x!==SIDE_CRIT).concat(SEASONS[d.getMonth()].q);return pool[hash(dkey(monday(d))+'|'+n)%pool.length]}
 const WILD=[
- {n:'Buzz Bug',ch:[['Strum {c} 10 times so every string rings clear',1],['Press a string right behind the fret and play a clean note',3],['Change to {c} and make every string ring',2],['Play {c}, then fix any buzzing string',2],['Play one note on each string with no buzz',1]]},
- {n:'Tangle Spider',ch:[['Do the spider crawl: fingers 1-2-3-4 on one string',3],['Switch between {c} and {d} 5 times',2],['Do the spider crawl backwards: 4-3-2-1',2],['Make {c}, lift your fingers off, and put them back',3],['Do the spider crawl on all 6 strings',1]]},
- {n:'Off-Beat Goblin',ch:[['Strum {c} 10 times right on the beat',1],['Strum down-up 8 times with a steady beat',2],['Count 1-2-3-4 and change from {c} to {d} on 1',2],['Clap a rhythm, then strum it on {c}',2],['Strum along with a drum beat without getting lost',1]]},
- {n:'Out-of-Tune Troll',ch:[['Check one string with a tuner (a grown-up can turn the peg)',2],['Play an open string and say its name',3],['Play all 6 open strings, low to high',2],['Strum {c} 10 times, then {d} 10 times',1],['Play a note and hum it back',2]]},
- {n:'Stage Fright Ghost',ch:[['Strum {c} 10 times for someone in your house',1],['Say your song name, play it, then take a bow',1],['Play a riff for a pet or a stuffed animal',2],['Play standing up like a rock star',2],['Play your song with no stops, even after a mistake',1]]},
- {n:'Amp Dragon',ch:[['Strum {c} 10 times: 5 soft, then 5 loud',1],['Play a riff with a huge rock-star ending',2],['Strum {c} softly, then switch to {d} and strum it loud',2],['Play a big strum and let it ring until it fades',2],['Play your song with a surprise loud ending',2]]}];
+ {n:'Buzz Bug',ch:[['Strum {c} 10 times so every string rings clear',1,'c10'],['Press a string right behind the fret and play a clean note',3],['Change to {c} and make every string ring',2,'c1'],['Play {c}, then fix any buzzing string',2,'c1'],['Play one note on each string with no buzz',1]]},
+ {n:'Tangle Spider',ch:[['Do the spider crawl: fingers 1-2-3-4 on one string',3],['Switch between {c} and {d} 5 times',2,'sw5'],['Do the spider crawl backwards: 4-3-2-1',2],['Make {c}, lift your fingers off, and put them back',3,'c1'],['Do the spider crawl on all 6 strings',1]]},
+ {n:'Off-Beat Goblin',ch:[['Strum {c} 10 times right on the beat',1,'c10'],['Strum down-up 8 times with a steady beat',2],['Count 1-2-3-4 and change from {c} to {d} on 1',2,'cd'],['Clap a rhythm, then strum it on {c}',2,'c1'],['Strum along with a drum beat without getting lost',1]]},
+ {n:'Out-of-Tune Troll',ch:[['Check one string with a tuner (a grown-up can turn the peg)',2],['Play an open string and say its name',3],['Play all 6 open strings, low to high',2],['Strum {c} 10 times, then {d} 10 times',1,'c10d10'],['Play a note and hum it back',2]]},
+ {n:'Stage Fright Ghost',ch:[['Strum {c} 10 times for someone in your house',1,'c10'],['Say your song name, play it, then take a bow',1],['Play a riff for a pet or a stuffed animal',2],['Play standing up like a rock star',2],['Play your song with no stops, even after a mistake',1]]},
+ {n:'Amp Dragon',ch:[['Strum {c} 10 times: 5 soft, then 5 loud',1,'c10'],['Play a riff with a huge rock-star ending',2],['Strum {c} softly, then switch to {d} and strum it loud',2,'cd'],['Play a big strum and let it ring until it fades',2],['Play your song with a surprise loud ending',2]]}];
 /* pop-up monsters name chords from her list (Parent corner > Her chords); each battle keeps the same two chords on every device */
 const DEF_CHORDS=['E minor','A minor','C','G','D'];
 function herChords(){return Array.isArray(S.chords)&&S.chords.length?S.chords:DEF_CHORDS}
@@ -639,14 +720,14 @@ function loadArt(){ART_FILES.forEach(f=>{const im=new Image();im.decoding='async
  im.onerror=()=>{ART[f]=false};im.src='art/'+f})}
 
 /* ---------- state ---------- */
-const blank=()=>({v:1,log:[],arch:0,vouchers:[],shop:null,bosses:[],badges:{},pendB:{},bingo:{w:'',m:[12],d:{}},months:{},mt:{d:'',n:0},theater:[],milestone:'',goal:50,cap:100,pin:'',name:'',app:'guitar',chords:null,roll:null,maxT:0,wild:{d:'',n:0,cur:null,book:{}},updatedAt:0});
+const blank=()=>({v:1,log:[],arch:0,vouchers:[],shop:null,bosses:[],badges:{},pendB:{},bingo:{w:'',m:[12],d:{}},months:{},mt:{d:'',n:0},theater:[],milestone:'',goal:50,cap:100,pin:'',name:'',app:'guitar',chords:null,listen:'easy',roll:null,maxT:0,wild:{d:'',n:0,cur:null,book:{}},updatedAt:0});
 function norm(o){const s=Object.assign(blank(),JSON.parse(JSON.stringify(o||{})));
  for(const k of ['log','vouchers','bosses','theater'])if(!Array.isArray(s[k]))s[k]=[];
  if(!s.bingo||!Array.isArray(s.bingo.m))s.bingo={w:'',m:[12],d:{}};if(!s.bingo.d||typeof s.bingo.d!=='object')s.bingo.d={};
  if(!s.badges||typeof s.badges!=='object')s.badges={};
  if(!s.months||typeof s.months!=='object')s.months={};if(!s.pendB||typeof s.pendB!=='object')s.pendB={};if(!s.mt||typeof s.mt!=='object')s.mt={d:'',n:0};
  if(s.shop!==null&&!Array.isArray(s.shop))s.shop=null;
- s.goal=Math.max(5,Math.min(500,Math.round(+s.goal)||50));s.cap=Math.max(20,Math.min(1000,Math.round(+s.cap)||100));if((+s.v||1)<2){if(s.cap===150)s.cap=100;s.v=2}s.arch=+s.arch||0;s.app='guitar';s.chords=Array.isArray(s.chords)?s.chords.map(x=>String(x).trim().slice(0,14).trim()).filter(Boolean).slice(0,12):null;if(s.chords&&!s.chords.length)s.chords=null;s.name=String(s.name||'').slice(0,20);s.maxT=+s.maxT||0;if(!s.wild||typeof s.wild!=='object')s.wild={d:'',n:0,cur:null,book:{}};if(!s.wild.book||typeof s.wild.book!=='object')s.wild.book={};if(!s.wild.cur||typeof s.wild.cur!=='object'||!WILD[s.wild.cur.m-1])s.wild.cur=null;s.wild.n=+s.wild.n||0;s.updatedAt=+s.updatedAt||0;
+ s.goal=Math.max(5,Math.min(500,Math.round(+s.goal)||50));s.cap=Math.max(20,Math.min(1000,Math.round(+s.cap)||100));if((+s.v||1)<2){if(s.cap===150)s.cap=100;s.v=2}s.arch=+s.arch||0;s.app='guitar';s.listen=['easy','medium','off'].includes(s.listen)?s.listen:'easy';s.chords=Array.isArray(s.chords)?s.chords.map(x=>String(x).trim().slice(0,14).trim()).filter(Boolean).slice(0,12):null;if(s.chords&&!s.chords.length)s.chords=null;s.name=String(s.name||'').slice(0,20);s.maxT=+s.maxT||0;if(!s.wild||typeof s.wild!=='object')s.wild={d:'',n:0,cur:null,book:{}};if(!s.wild.book||typeof s.wild.book!=='object')s.wild.book={};if(!s.wild.cur||typeof s.wild.cur!=='object'||!WILD[s.wild.cur.m-1])s.wild.cur=null;s.wild.n=+s.wild.n||0;s.updatedAt=+s.updatedAt||0;
  s.log=s.log.filter(e=>e&&typeof e==='object').map(e=>({...e,x:Math.round(+e.x)||0}));
  s.bosses.forEach(b=>{if(!Array.isArray(b.s)||b.s.length!==6)b.s=[0,0,0,0,0,0];if(!b.id)b.id=uid();if(!Array.isArray(b.d)||b.d.length!==6)b.d=['','','','','',''];});
  return s}
@@ -857,13 +938,13 @@ function renderWild(){const o=$('#wild'),c=S.wild.cur;if(!c){o.hidden=true;clear
   $('#wTag').textContent=c.r==='epic'?'Epic wild encounter!':c.r==='rare'?'Rare wild encounter':'Wild encounter';
   $('#wMon').innerHTML=wildArt(c.m,c.won);
   $('#wTitle').textContent=st==='won'?'Victory!':st==='lost'?'The '+nm+' got away!':st==='fight'?'Battle: '+nm:'A wild '+nm+' appears!';
-  $('#wText').textContent=st==='won'?'You beat the '+nm+'. +'+rew+' XP!':st==='lost'?'No worries. Wild monsters come back when you least expect it.':wtext(c)+(st==='fight'?'. Play it, then tap Hit. Do it again for the next hit.':'. Do it '+(c.need===1?'once':c.need+' times')+' to win '+rew+' XP.');
+  $('#wText').textContent=st==='won'?'You beat the '+nm+'. +'+rew+' XP!':st==='lost'?'No worries. Wild monsters come back when you least expect it.':wtext(c)+(st==='fight'?(lsRule(c)&&(S.listen||'easy')!=='off'?'. Tap Listen and play it, or tap Hit when you do.':'. Play it, then tap Hit. Do it again for the next hit.'):'. Do it '+(c.need===1?'once':c.need+' times')+' to win '+rew+' XP.');
   $('#wHp').innerHTML=st==='lost'?'':Array.from({length:c.need},(_,i)=>`<i class="${i<c.need-c.hits?'on':''}"></i>`).join('');
   const A=st==='won'?[['w-collect','pri big','Collect']]:st==='lost'?[['w-clear','pri','Okay']]:[['w-run','ghost','Run away'],st==='fight'?['w-hit','pri big','Hit!']:['w-fight','pri big','Fight!']];
   $('#wAct').innerHTML=A.map(([a,k2,l])=>`<button class="btn ${k2}" data-act="${a}">${l}</button>`).join('');
   const bn=S.wild.book[c.m]|0;$('#wJournal').textContent=st==='won'?'Monster journal: '+W.n+' beaten '+bn+(bn===1?' time.':' times.'):st==='appear'?'It may wander off if you wait too long.':'';
   $('.wx').hidden=st==='won'||st==='lost'}
- const tw=$('#wTimeWrap');tw.hidden=st!=='fight';
+ const tw=$('#wTimeWrap');tw.hidden=st!=='fight';$('#wLs').hidden=!(st==='fight'&&lsRule(c)&&(S.listen||'easy')!=='off');if(st!=='fight'&&LS.on)lsStop();
  if(st==='fight'){const left=Math.max(0,c.until-Date.now()),sec=Math.ceil(left/1000);$('#wTime').style.width=(left/Math.max(1,c.until-c.fs)*100).toFixed(1)+'%';$('#wClock').textContent=Math.floor(sec/60)+':'+pad(sec%60)+' left to win'}}
 function checkWild(){const c=S.wild.cur,live=wildLive(c),o=$('#wild');
  if(!o.hidden)renderWild();
@@ -921,7 +1002,9 @@ function renderParent(){const B=$('#pBody');clearTimeout(lkT);
  <h3>Daily goal and limit</h3><p class="muted small">The limit caps XP from the quest list each day. Bingo, bosses, badges, the d20 and monthly challenges are extra.</p>
  <div class="frow"><label class="fl">Daily goal<input id="goalIn" type="number" min="5" max="500" value="${S.goal}"></label><label class="fl">Daily limit<input id="capIn" type="number" min="20" max="1000" value="${S.cap}"></label><button class="btn" data-act="pp-goal" style="align-self:end">Save</button></div>
  <h3>Her chords</h3><p class="muted small">Pop-up monsters ask her to strum chords from this list. Put the chords she knows, separated by commas.</p>
- <div class="frow"><input id="chordsIn" maxlength="140" value="${esc(herChords().join(', '))}" aria-label="Her chords"><button class="btn" data-act="pp-chords">Save</button></div>
+ <div class="frow"><input id="chordsIn" maxlength="140" value="${esc(herChords().join(', '))}" aria-label="Her chords"></div>
+ <p class="muted small">During a chord battle she can tap Listen: the microphone counts her strums and checks the chord. Easy forgives buzzing and muted strings (6 of 10 strums sounding right is enough). Medium wants 8 of 10. The Hit button always works too.</p>
+ <div class="frow"><label class="fl">Listening<select id="lsIn">${[['easy','Easy (beginner)'],['medium','Medium'],['off','Off']].map(([v,l])=>`<option value="${v}"${(S.listen||'easy')===v?' selected':''}>${l}</option>`).join('')}</select></label><button class="btn" data-act="pp-chords" style="align-self:end">Save</button></div>
  <h3>Reward shop</h3><p class="muted small">Name and coin price for each prize. She earns 1 coin per 20 XP. Steady practice, 15 minutes 5 days a week, comes to about 135–150 coins (about $35) a month.</p>
  <div id="shopEd" style="display:grid;gap:8px">${shop().map(shopRow).join('')}</div>
  <div class="row"><button class="btn sm" data-act="pp-shop-add">Add reward</button><button class="btn pri sm" data-act="pp-shop-save">Save shop</button><button class="btn ghost sm" data-act="pp-shop-reset">Restore default shop</button></div>
@@ -1018,12 +1101,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'pp-clock-ok':{act(()=>{S.maxT=Date.now()},{parent:true});renderParent();toast('Unlocked.');break}
  case 'pp-rm':{const id=b.dataset.id;act(()=>rmLog(id),{parent:true});renderParent();break}
  case 'pp-award':{const amt=Math.round(+$('#bxAmt').value);if(!amt){toast('Enter an XP amount.');break}const why=($('#bxWhy').value.trim()||'Bonus from a parent').slice(0,60);act(()=>addLog('bonus','p',why,amt),{parent:true});renderParent();if(amt>0){SND.coin();toast('+'+amt+' XP awarded: '+why)}else toast(amt+' XP correction saved.');break}
+ case 'w-listen':if(LS.on)lsStop();else lsStart();break;
  case 'tuner':openTuner();break;
  case 'tn-start':tnStart();break;
  case 'tn-close':$('#tunerOv').hidden=true;break;
  case 'tn-str':{const i=+b.dataset.i;TN.lock=TN.lock===i?-1:i;TN.hold=0;TN.last=[];tnRender(null);break}
  case 'tn-log':{$('#tunerOv').hidden=true;const q=document.querySelector('[data-act=q][data-id=tune]');if(q)q.click();break}
- case 'pp-chords':{const L=$('#chordsIn').value.split(',').map(x=>x.trim().slice(0,14).trim()).filter(Boolean).slice(0,12);if(!L.length){toast('Add at least one chord.');break}act(()=>{S.chords=L},{parent:true});renderParent();toast('Saved: '+L.join(', '));break}
+ case 'pp-chords':{const L=$('#chordsIn').value.split(',').map(x=>x.trim().slice(0,14).trim()).filter(Boolean).slice(0,12);if(!L.length){toast('Add at least one chord.');break}const lv=$('#lsIn').value;act(()=>{S.chords=L;S.listen=['easy','medium','off'].includes(lv)?lv:'easy'},{parent:true});renderParent();toast('Saved: '+L.join(', ')+' · listening '+lv);break}
  case 'pp-goal':{const g=Math.round(+$('#goalIn').value),c=Math.round(+$('#capIn').value);if(!(g>=5&&g<=500)){toast('Pick a goal from 5 to 500 XP.');break}if(!(c>=20&&c<=1000)){toast('Pick a limit from 20 to 1,000 XP.');break}const cc=Math.max(c,g);act(()=>{S.goal=g;S.cap=cc},{parent:true});renderParent();toast('Saved: goal '+g+' XP, limit '+cc+' XP.');break}
  case 'pp-shop-add':$('#shopEd').insertAdjacentHTML('beforeend',shopRow({id:uid(),n:'',c:50}));$('#shopEd .se:last-child .seN').focus();break;
  case 'pp-shop-rm':b.closest('.se').remove();break;

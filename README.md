@@ -30,7 +30,7 @@ To add another device later, open **Parent corner → Add a device** for the lin
 ## How it's built
 
 - `index.html`: the whole game, generated from Piano Quest's engine with guitar content, a tour map and rock theme.
-- **Tuner:** the Tuner button on the practice timer opens a microphone tuner (pitch detection runs in the page; the microphone is on only while the tuner is open, and nothing is recorded or sent). Code: `tools/tuner.js`.
+- **Chord listening:** in a chord battle she can tap Listen. The microphone counts strums and checks each one against the chords in her list (Parent corner → Her chords), forgiving buzzing and muted strings on Easy. The Hit button always works too. Code: `tools/listen.js`.
 - `cloud.js`: connects to Firestore (anonymous sign-in, no account for the player), runs first-time setup, and sends a family link opened in the wrong game to the right one.
 - `firebase-config.js`, `firestore.rules`: same Firebase project and rules as Piano Quest.
 - `sw.js`: lets the game open offline. **Bump `VERSION` whenever you change any file.** It only clears its own `gq-` caches, so it never touches Piano Quest's.
