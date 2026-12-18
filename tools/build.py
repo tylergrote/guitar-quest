@@ -89,7 +89,7 @@ s = s[:a] + """const MASK='<svg viewBox="0 0 24 24" aria-label="Music day"><circ
 rep('aria-pressed="true">30 min</button>', 'aria-pressed="true">15 min</button>')
 rep('aria-pressed="false">Theater day · 15</button>', 'aria-pressed="false">Busy day · 8</button>')
 rep('<p class="ph" id="tPhase">Warm-up quest</p><p class="muted" id="tDesc">Scales, technique or finger exercises</p></div><div class="clock" id="tClock">5:00</div>',
-    '<p class="ph" id="tPhase">Warm-up</p><p class="muted" id="tDesc">Tune up and wake up your fingers</p></div><div class="clock" id="tClock">3:00</div>')
+    '<p class="ph" id="tPhase">Warm-up</p><p class="muted" id="tDesc">Tune up and do your spider crawl</p></div><div class="clock" id="tClock">3:00</div>')
 
 # ---------- music days (were theater days) ----------
 rep('Mark today a theater day', 'Mark today a music day', n=2)
@@ -153,6 +153,39 @@ rep('<h3>Reward shop</h3>', """<h3>Her chords</h3><p class="muted small">Pop-up 
 rep(" case 'pp-goal':{", """ case 'pp-chords':{const L=$('#chordsIn').value.split(',').map(x=>x.trim().slice(0,14).trim()).filter(Boolean).slice(0,12);if(!L.length){toast('Add at least one chord.');break}act(()=>{S.chords=L},{parent:true});renderParent();toast('Saved: '+L.join(', '));break}
  case 'pp-goal':{""")
 rep("toast(mx===1?'Warm-ups count once a day. Pick another quest!'", "toast(mx===1?'That one counts once a day. Pick another quest!'")
+
+# ---------- tuner (microphone, only while open) ----------
+s = s.replace("function sideFor(", open(os.path.join(HERE, 'tuner.js')).read() + "function sideFor(", 1)
+rep('<button class="btn ghost" data-act="t-stop">Reset</button></div>', '<button class="btn ghost" data-act="t-stop">Reset</button><button class="btn" data-act="tuner">Tuner</button></div>')
+TSTR_BTNS = ''.join('<button data-act="tn-str" data-i="%d" aria-pressed="false" aria-label="String %d, %s"><b>%d</b><span>%s</span></button>' % (i, n, l, n, l) for i, (n, l) in enumerate([(6,'E'),(5,'A'),(4,'D'),(3,'G'),(2,'B'),(1,'E')]))
+rep('<div class="ov" id="parentOv" hidden>', """<div class="ov" id="tunerOv" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="tnTitle"><div class="th"><h2 id="tnTitle">Tuner</h2><button class="ib" data-act="tn-close" aria-label="Close tuner">×</button></div>
+ <div id="tnBody"><div class="tnm" id="tnMeter"><div class="tnneedle" id="tnNeedle"></div></div><div class="tnlab"><span>Too low</span><span>Just right</span><span>Too high</span></div>
+ <p class="tnnote" id="tnNote">…</p><p class="tnsay" id="tnSay" aria-live="polite">Tap Start, then pluck one string at a time.</p>
+ <div class="tnstr" id="tnStr">""" + TSTR_BTNS + """</div><p class="muted small" id="tnCount" style="text-align:center">0 of 6 strings in tune</p>
+ <div id="tnAll" hidden style="text-align:center"><p><b>All 6 strings are in tune!</b></p><button class="btn pri" data-act="tn-log">Log it: Tune your guitar</button></div>
+ <div class="row" style="justify-content:center"><button class="btn pri" data-act="tn-start" id="tnGo">Start listening</button><span id="tnLive" class="tnlive" hidden>Listening</span></div>
+ <p class="muted small">Pluck one string and let it ring. Tap a string above to tune just that one. Turn pegs slowly; a grown-up can help. The tuner only listens while this is open, and nothing is recorded.</p></div></div></div>
+<div class="ov" id="parentOv" hidden>""")
+rep('</style>\n\n<div class="ov" id="modal"', """.tnm{position:relative;width:min(300px,80vw);height:min(150px,40vw);margin:8px auto 0;border-radius:300px 300px 0 0;overflow:hidden;background:conic-gradient(from -60deg at 50% 100%,#ff6f91 0deg 51.6deg,#7fe3c4 51.6deg 68.4deg,#ff6f91 68.4deg 120deg,transparent 120deg)}
+.tnm::after{content:'';position:absolute;left:50%;bottom:0;width:72%;height:72%;transform:translateX(-50%);border-radius:300px 300px 0 0;background:var(--panel)}
+.tnm.ok{filter:drop-shadow(0 0 14px #7fe3c4)}
+.tnneedle{position:absolute;left:50%;bottom:0;width:6px;height:94%;border-radius:3px;background:var(--ink);transform-origin:50% 100%;transform:translateX(-50%);transition:transform .12s linear;z-index:1}
+.tnlab{display:flex;justify-content:space-between;width:min(300px,80vw);margin:4px auto 0;font-size:13px;color:var(--muted)}
+.tnnote{text-align:center;font:400 30px 'Lilita One',Nunito,sans-serif;margin:8px 0 0}.tnsay{text-align:center;font-weight:800;font-size:18px;min-height:2.6em;margin:4px 0 10px}
+.tnstr{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:0 0 6px}
+.tnstr button{min-height:56px;border-radius:14px;border:2px solid var(--line);background:var(--panel2);color:var(--ink);display:grid;place-items:center;font:800 15px Nunito,sans-serif;cursor:pointer}
+.tnstr button b{font-size:20px}.tnstr button span{font-size:13px;color:var(--muted)}
+.tnstr button.sel{border-color:var(--gold)}.tnstr button.ok{background:#1f5a4a;border-color:#7fe3c4}.tnstr button.ok span::after{content:' ✓';color:#7fe3c4}
+.tnlive{align-self:center;font-weight:800;color:var(--mint)}.tnlive::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff6f91;margin-right:8px;animation:tnp 1s ease-in-out infinite}@keyframes tnp{50%{opacity:.25}}
+</style>
+
+<div class="ov" id="modal\"""")
+rep(" case 'pp-chords':{", """ case 'tuner':openTuner();break;
+ case 'tn-start':tnStart();break;
+ case 'tn-close':$('#tunerOv').hidden=true;break;
+ case 'tn-str':{const i=+b.dataset.i;TN.lock=TN.lock===i?-1:i;TN.hold=0;TN.last=[];tnRender(null);break}
+ case 'tn-log':{$('#tunerOv').hidden=true;const q=document.querySelector('[data-act=q][data-id=tune]');if(q)q.click();break}
+ case 'pp-chords':{""")
 
 # ---------- checks: nothing piano or fantasy left in what she reads ----------
 left = [w for w in ['piano','Piano','realm','Realm','castle','Castle','Maestro','cottage','Cottage','theater day','Theater day','treasure','Treasure','Broadway','sight-read','Sight-read','pedal','keyboard','Keyboard']
