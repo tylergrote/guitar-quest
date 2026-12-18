@@ -128,6 +128,21 @@ rep('Name and coin price for each treasure.', 'Name and coin price for each priz
 rep("title:'Redeem this treasure?'", "title:'Get this prize?'")
 rep('Steady practice, 5 days a week, comes to about 140–150 coins (about $35–40) a month.', 'Steady practice, 15 minutes 5 days a week, comes to about 135–150 coins (about $35) a month.')
 
+# ---------- words an 8-year-old reads on her own ----------
+rep("Roll the d20 once a day for a surprise challenge. A natural 20 is a critical hit worth double XP.", "Roll the 20-sided die once a day for a surprise challenge. Roll a 20 for double XP!")
+rep('Roll the d20">', 'Roll the 20-sided die">')
+rep("Critical hit for double XP!", "You rolled a 20! Double XP!")
+rep("You earn 1 coin for every 20 XP. Spending coins never lowers your rank, and coins roll over so you can save up for something big.",
+    "You get 1 coin for every 20 XP. Spending coins never lowers your rank. Save up for something big!")
+rep("Each bingo line earns 50 XP (up to 4 lines a week), and a full blackout board earns 100 more. Glowing squares are your closest bingo.",
+    "Each bingo line earns 50 XP (up to 4 lines a week). Fill the whole board for 100 more! Glowing squares are your closest bingo.")
+rep("Turn each song your teacher gives you into a boss and beat it in six stages, one stage every other day. A parent or your teacher judges the final battle, and a win is worth 150 XP.",
+    "Each song your teacher gives you is a boss. Beat it in 6 stages, one stage every other day. A parent or your teacher judges the final battle. Win it for 150 XP!")
+rep("toast('Whoa, too fast! Really play it, then tap Hit.')", "toast('Too fast! Play it for real, then tap Hit.')")
+rep("Tap Hit each time you play it cleanly.", "Play it, then tap Hit. Do it again for the next hit.")
+# an 8-year-old taps every badge: keep Dad's approval list short
+rep("{label:'Okay',cls:'pri'}]});break}\n  modal({title:'Claim '+bd.n+'?'", "{label:'Okay',cls:'pri'}]});break}\n  if(Object.keys(S.pendB).length>=2){SND.soft();toast('You have 2 badges waiting for a parent. Show them first!');break}\n  modal({title:'Claim '+bd.n+'?'")
+
 # ---------- checks: nothing piano or fantasy left in what she reads ----------
 left = [w for w in ['piano','Piano','realm','Realm','castle','Castle','Maestro','cottage','Cottage','theater day','Theater day','treasure','Treasure','Broadway','sight-read','Sight-read','pedal','keyboard','Keyboard']
         if w in s]
