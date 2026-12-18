@@ -1,0 +1,138 @@
+"""Builds Guitar Quest from the stand-alone Piano Quest page.
+usage: python3 build.py <piano index.html> <out dir>
+Every replacement must match exactly the expected number of times, so engine changes in the piano game surface here as errors."""
+import re, sys, os
+SRC, OUT = sys.argv[1], sys.argv[2]  # e.g. python3 tools/build.py ../piano-quest/index.html .
+HERE = os.path.dirname(os.path.abspath(__file__))
+s = open(SRC).read()
+
+def rep(old, new, n=1):
+    global s
+    c = s.count(old)
+    assert c == n, ('COUNT %d (want %d): ' % (c, n)) + old[:120]
+    s = s.replace(old, new)
+
+def rsub(pat, new, n=1, flags=0):
+    global s
+    s2, c = re.subn(pat, new, s, flags=flags)
+    assert c == n, ('RCOUNT %d (want %d): ' % (c, n)) + pat[:120]
+    s = s2
+
+# ---------- content: ranks, quests, bingo, bosses, badges, monsters, months, shop, timer ----------
+a = s.index('const RANKS=')
+b = s.index('const PH=['); b = s.index('\n', b) + 1
+s = s[:a] + open(os.path.join(HERE, 'content.js')).read() + s[b:]
+
+# ---------- the tour map ----------
+a = s.index('<svg id="map"')
+b = s.index('\n</svg>\n</div>', a) + len('\n</svg>')
+s = s[:a] + open(os.path.join(HERE, 'map.svg')).read().rstrip('\n') + s[b:]
+
+# ---------- guitar crest (header, setup) ----------
+GUITAR = ('<g transform="rotate(38 20 20)"><rect x="18.6" y="5" width="2.8" height="17" rx="1" fill="#2b1b47"/>'
+          '<rect x="17" y="2" width="6" height="5.5" rx="1.6" fill="#2b1b47"/><path d="M17 3.6h-1.4M17 5.8h-1.4M23 3.6h1.4M23 5.8h1.4" stroke="#2b1b47" stroke-width="1.2" stroke-linecap="round"/>'
+          '<circle cx="20" cy="24" r="6" fill="#fbf3ff"/><circle cx="20" cy="30.6" r="7.6" fill="#fbf3ff"/><circle cx="20" cy="26" r="2.3" fill="#2b1b47"/>'
+          '<rect x="16.8" y="31.4" width="6.4" height="1.9" rx=".95" fill="#2b1b47"/></g>')
+CREST = '<svg class="crest" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#ff6f91"/>' + GUITAR + '</svg>'
+a = s.index('<svg class="crest"'); b = s.index('</svg>', a) + len('</svg>')
+s = s[:a] + CREST + s[b:]
+rep('<img src="art/crest.png" alt="">', '<svg viewBox="0 0 40 40" width="88" height="88" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#ff6f91"/>' + GUITAR + '</svg>')
+
+# ---------- fonts: a friendly rock poster face for headings ----------
+rep('family=Cinzel:wght@600;700;800&', 'family=Lilita+One&')
+rep('h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700', "h1,h2,h3{font-family:'Lilita One',Nunito,sans-serif;font-weight:400;letter-spacing:.01em")
+rep('.mini .rk{font-family:Cinzel,Georgia,serif;', ".mini .rk{font-family:'Lilita One',Nunito,sans-serif;")
+rep('#map .ln{font:700 20px Cinzel,Georgia,serif;', "#map .ln{font:400 23px 'Lilita One',Nunito,sans-serif;letter-spacing:.02em;")
+rsub(r"font:(?:700|800) ([^;{}]*?)Cinzel,Georgia,serif", r"font:400 \1'Lilita One',Nunito,sans-serif", n=6)
+rep('font-family:Cinzel,Georgia,serif;cursor:default', "font-family:'Lilita One',Nunito,sans-serif;cursor:default")
+assert 'Cinzel' not in s, 'Cinzel left'
+
+# ---------- names and titles ----------
+rep('<title>Piano Quest</title>', '<title>Guitar Quest</title>')
+rep('<meta name="apple-mobile-web-app-title" content="Piano Quest">', '<meta name="apple-mobile-web-app-title" content="Guitar Quest">')
+rep('<span id="appName">Piano Quest</span>', '<span id="appName">Guitar Quest</span>')
+rep("+' Piano Quest':'Piano Quest'", "+' Guitar Quest':'Guitar Quest'")
+rep('<h2>Piano Quest</h2>', '<h2>Guitar Quest</h2>')
+rep('<span id="rName">Musical Apprentice</span>', '<span id="rName">Garage Rocker</span>')
+
+# ---------- separate storage from Piano Quest (same website, so same browser storage) ----------
+rep("'pq-family'", "'gq-family'", n=3)
+rep("const LSK='apq-state'", "const LSK='agq-state'")
+rep("localStorage.getItem('apq-mute')", "localStorage.getItem('agq-mute')")
+rep("localStorage.setItem('apq-mute'", "localStorage.setItem('agq-mute'")
+rep("localStorage.getItem('pq-dev')", "localStorage.getItem('gq-dev')")
+rep("localStorage.setItem('pq-dev',d)", "localStorage.setItem('gq-dev',d)")
+rep("localStorage.getItem('apq-lock')", "localStorage.getItem('agq-lock')")
+rep("localStorage.setItem('apq-lock'", "localStorage.setItem('agq-lock'")
+assert not re.search(r"'a?pq-", s), 'piano storage key left'
+
+# the family document says which game it belongs to
+rep("pin:'',name:'',roll:null", "pin:'',name:'',app:'guitar',roll:null")
+rep("s.arch=+s.arch||0;", "s.arch=+s.arch||0;s.app='guitar';")
+
+# ---------- art: none painted yet, so draw everything (ChatGPT's files get listed here later) ----------
+a = s.index('const ART_FILES=['); b = s.index('];', a) + 2
+s = s[:a] + "const ART_FILES=[]; /* when the painted art arrives: map-bg.webp, hero.png, lm0-6.png, crest.png, coin.png, chest.png, d20.png, boss-1..6(-down).png, ...BADGES.map(b=>'badge-'+b.id+'.png') */" + s[b:]
+
+# ---------- glyphs for the new badges ----------
+rep("const GLYPH={\n", """const GLYPH={
+ pick:'<path d="M50 76C39 64 29 51 29 40c0-9 9-15 21-15s21 6 21 15c0 11-10 24-21 36Z" fill="currentColor"/>',
+ wave:'<g fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M38 28v40M28 58l10 10 10-10M62 72V32M52 42l10-10 10 10"/></g>',
+ note:'<g fill="currentColor"><ellipse cx="42" cy="67" rx="11" ry="8.5"/><rect x="49" y="26" width="5.5" height="42"/><path d="M54.5 26q17 6 17 21-5-9-17-11Z"/></g>',
+ fork:'<g fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"><path d="M41 24v26q0 9 9 9t9-9V24M50 59v19"/></g>',
+""")
+
+# music day icon (was a theater mask)
+a = s.index("const MASK='"); b = s.index("';", a) + 2
+s = s[:a] + """const MASK='<svg viewBox="0 0 24 24" aria-label="Music day"><circle cx="12" cy="12" r="11" fill="#8fb8ff"/><ellipse cx="9.5" cy="16.2" rx="3" ry="2.3" fill="#1e1233"/><rect x="11.6" y="5.5" width="1.7" height="11" fill="#1e1233"/><path d="M13.3 5.5q4.5 1.6 4.5 5.4-1.3-2.4-4.5-2.9Z" fill="#1e1233"/></svg>';""" + s[b:]
+
+# ---------- timer ----------
+rep('aria-pressed="true">30 min</button>', 'aria-pressed="true">15 min</button>')
+rep('aria-pressed="false">Theater day · 15</button>', 'aria-pressed="false">Busy day · 8</button>')
+rep('<p class="ph" id="tPhase">Warm-up quest</p><p class="muted" id="tDesc">Scales, technique or finger exercises</p></div><div class="clock" id="tClock">5:00</div>',
+    '<p class="ph" id="tPhase">Warm-up</p><p class="muted" id="tDesc">Tune up and wake up your fingers</p></div><div class="clock" id="tClock">3:00</div>')
+
+# ---------- music days (were theater days) ----------
+rep('Mark today a theater day', 'Mark today a music day', n=2)
+rep("'Undo theater day'", "'Undo music day'")
+rep('Theater days count.', 'Music days count too: music class, a concert, or jamming with friends.')
+rep("toast('3 theater days a week max. Break a leg!')", "toast('3 music days a week max. Rock on!')")
+rep("toast('Break a leg tonight! Your streak is safe.')", "toast('Rock on! Today counts for your streak.')")
+
+# ---------- tour words ----------
+rep("'The realm missed you!'", "'The band missed you!'")
+rep("'Daily goal reached! The whole realm is cheering.'", "'Daily goal reached! The crowd goes wild!'")
+rep("'You reached the castle. Claim your Grand Maestro prize: '", "'You made it to the Stadium! Claim your Stadium Legend prize: '")
+rep("'You reached the castle. Time to claim your Grand Maestro prize!'", "'You made it to the Stadium! Time to claim your Stadium Legend prize!'")
+rep("'A new realm opens: '+REALMS[r]+'.'", "'Next stop on your tour: '+REALMS[r]+'.'")
+rep("'Maestro star ★'", "'Gold record ★'")
+rep("' · every new level earns a Maestro star'", "' · every new level earns a gold record'")
+rep("'Your journey starts at the cottage. Log your first quest below!'", "'Your tour starts in the garage. Log your first quest below!'")
+rep('<h2>Grand Maestro prize</h2>', '<h2>Stadium Legend prize</h2>')
+rep("title:'Grand Maestro prize'", "title:'Stadium Legend prize'")
+rep('placeholder="Musical tickets, a LEGO set, a day trip…"', 'placeholder="Concert tickets, a new guitar strap, a day trip…"')
+rep('Piano bingo', 'Guitar bingo', n=2)
+rep("Turn each big piece into a boss and beat it in six stages, one stage every other day. A parent or teacher judges the final battle, and a win is worth 150 XP.",
+    "Turn each song your teacher gives you into a boss and beat it in six stages, one stage every other day. A parent or your teacher judges the final battle, and a win is worth 150 XP.")
+rep('placeholder="Name of a piece you\'re learning"', 'placeholder="Name of a song you\'re learning"')
+rsub(r"No bosses yet\. Summon one for each big piece you\\'re learning", r"No bosses yet. Summon one for each song you\\'re learning")
+rep('<label for="bossName" class="sr">Piece name</label>', '<label for="bossName" class="sr">Song name</label>')
+rep('For a great lesson, a recital or a fix.', 'For a great lesson, a show or a fix.')
+
+# ---------- prizes (were treasure) ----------
+rep('>Vault</button>', '>Prizes</button>')
+rep('title="Vault (⌘5)"', 'title="Prizes (⌘5)"')
+rep('>Treasure vault</h2>', '>Prize shop</h2>')
+rep('>Your treasure tickets</h2>', '>Your prize tickets</h2>')
+rep('No tickets yet. Redeem a treasure and it shows up here.', 'No tickets yet. Get a prize and it shows up here.')
+rep('Name and coin price for each treasure.', 'Name and coin price for each prize.')
+rep("title:'Redeem this treasure?'", "title:'Get this prize?'")
+rep('Steady practice, 5 days a week, comes to about 140–150 coins (about $35–40) a month.', 'Steady practice, 15 minutes 5 days a week, comes to about 135–150 coins (about $35) a month.')
+
+# ---------- checks: nothing piano or fantasy left in what she reads ----------
+left = [w for w in ['piano','Piano','realm','Realm','castle','Castle','Maestro','cottage','Cottage','theater day','Theater day','treasure','Treasure','Broadway','sight-read','Sight-read','pedal','keyboard','Keyboard']
+        if w in s]
+assert not left, 'left: %r' % left
+os.makedirs(OUT, exist_ok=True)
+open(os.path.join(OUT, 'index.html'), 'w').write(s)
+print('guitar index.html', len(s), 'bytes')
