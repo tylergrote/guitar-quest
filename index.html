@@ -434,7 +434,7 @@ button,.qb,.bq,.bd,.chk{touch-action:manipulation;-webkit-user-select:none;user-
 .sbox ol{margin:0;padding-left:22px;display:grid;gap:6px}.sbox .btn{min-height:52px;font-size:18px}
 </style>
 <div id="setup" hidden><div class="sbox">
- <svg viewBox="0 0 40 40" width="88" height="88" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#ff6f91"/><g transform="rotate(38 20 20)"><rect x="18.6" y="5" width="2.8" height="17" rx="1" fill="#2b1b47"/><rect x="17" y="2" width="6" height="5.5" rx="1.6" fill="#2b1b47"/><path d="M17 3.6h-1.4M17 5.8h-1.4M23 3.6h1.4M23 5.8h1.4" stroke="#2b1b47" stroke-width="1.2" stroke-linecap="round"/><circle cx="20" cy="24" r="6" fill="#fbf3ff"/><circle cx="20" cy="30.6" r="7.6" fill="#fbf3ff"/><circle cx="20" cy="26" r="2.3" fill="#2b1b47"/><rect x="16.8" y="31.4" width="6.4" height="1.9" rx=".95" fill="#2b1b47"/></g></svg>
+ <img src="art/crest.png" alt="">
  <h2>Guitar Quest</h2>
  <div id="suStep1" style="display:grid;gap:14px;width:100%">
   <p>Set up the game for your family. Do this once, on a parent's phone.</p>
@@ -563,7 +563,8 @@ function placeArt(f){const u='art/'+f;
  if(f==='chest.png')fill($('.vhero svg'),'0 0 100 100',100,100);
  if(f==='coin.png')fill($('#coins').parentNode.querySelector('svg'),'0 0 24 24',24,24);
  if(f==='d20.png')fill($('#d20 svg'),'0 0 100 100',100,100)}
-const ART_FILES=[]; /* when the painted art arrives: map-bg.webp, hero.png, lm0-6.png, crest.png, coin.png, chest.png, d20.png, boss-1..6(-down).png, ...BADGES.map(b=>'badge-'+b.id+'.png') */
+const ART_FILES=['map-bg.webp','hero.png','lm0.png','lm1.png','lm2.png','lm3.png','lm4.png','lm5.png','lm6.png','crest.png','coin.png','chest.png','d20.png',
+ ...[1,2,3,4,5,6].flatMap(n=>['boss-'+n+'.png','boss-'+n+'-down.png']),...BADGES.map(b=>'badge-'+b.id+'.png')];
 let artT=0;
 function loadArt(){ART_FILES.forEach(f=>{const im=new Image();im.decoding='async';
  im.onload=()=>{ART[f]=true;try{placeArt(f)}catch(e){}clearTimeout(artT);artT=setTimeout(()=>{try{render()}catch(e){}},150)};

@@ -36,7 +36,7 @@ GUITAR = ('<g transform="rotate(38 20 20)"><rect x="18.6" y="5" width="2.8" heig
 CREST = '<svg class="crest" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#ff6f91"/>' + GUITAR + '</svg>'
 a = s.index('<svg class="crest"'); b = s.index('</svg>', a) + len('</svg>')
 s = s[:a] + CREST + s[b:]
-rep('<img src="art/crest.png" alt="">', '<svg viewBox="0 0 40 40" width="88" height="88" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#ff6f91"/>' + GUITAR + '</svg>')
+# the setup screen keeps the engine's <img src="art/crest.png">: Guitar Quest has its own painted crest
 
 # ---------- fonts: a friendly rock poster face for headings ----------
 rep('family=Cinzel:wght@600;700;800&', 'family=Lilita+One&')
@@ -70,9 +70,8 @@ assert not re.search(r"'a?pq-", s), 'piano storage key left'
 rep("pin:'',name:'',roll:null", "pin:'',name:'',app:'guitar',roll:null")
 rep("s.arch=+s.arch||0;", "s.arch=+s.arch||0;s.app='guitar';")
 
-# ---------- art: none painted yet, so draw everything (ChatGPT's files get listed here later) ----------
-a = s.index('const ART_FILES=['); b = s.index('];', a) + 2
-s = s[:a] + "const ART_FILES=[]; /* when the painted art arrives: map-bg.webp, hero.png, lm0-6.png, crest.png, coin.png, chest.png, d20.png, boss-1..6(-down).png, ...BADGES.map(b=>'badge-'+b.id+'.png') */" + s[b:]
+# ---------- art: ChatGPT's painted files, with the guitar badges ----------
+rep("...['tempo','memory','detective','drama','composer','comeback','repertoire','recording','explorer'].map(b=>'badge-'+b+'.png')];", "...BADGES.map(b=>'badge-'+b.id+'.png')];")
 
 # ---------- glyphs for the new badges ----------
 rep("const GLYPH={\n", """const GLYPH={

@@ -1,8 +1,11 @@
 // Offline support: serve the app from the cache and refresh it in the background.
 // Change VERSION on each release so old files are cleared. Only this game's caches (gq-) are touched:
 // Piano Quest lives on the same website and keeps its own (pq-).
-const VERSION = 'gq-2026-12-17a';
-const ART = []; // painted art goes here when it arrives, e.g. 'art/map-bg.webp'
+const VERSION = 'gq-2026-12-18a';
+const ART = ['map-bg.webp','hero.png','crest.png','coin.png','chest.png','d20.png',
+  'lm0.png','lm1.png','lm2.png','lm3.png','lm4.png','lm5.png','lm6.png',
+  ...[1,2,3,4,5,6].flatMap(n => [`boss-${n}.png`, `boss-${n}-down.png`]),
+  ...['chords','switch','strum','riff','tune','singer','songbook','writer','comeback'].map(b => `badge-${b}.png`)].map(f => 'art/' + f);
 const SHELL = ['./', 'index.html', 'cloud.js', 'firebase-config.js', 'vendor/firebase.js', 'vendor/qrcode.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', ...ART];
 
