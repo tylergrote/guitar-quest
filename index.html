@@ -628,16 +628,26 @@ function tnRender(f){const el=$('#tnBody');if(!el)return;
  const now=performance.now();if(ok){if(!TN.hold)TN.hold=now;if(now-TN.hold>800&&!TN.done.has(k)){TN.done.add(k);SND.coin&&SND.coin();tnRender(f);tnDone()}}else TN.hold=0}
 function tnDone(){const all=TN.done.size===6;$('#tnAll').hidden=!all;$('#tnCount').textContent=TN.done.size+' of 6 strings in tune'}
 function tnLoop(){TN.raf=requestAnimationFrame(tnLoop);const now=performance.now();if(now-TN.t<70)return;TN.t=now;
- TN.an.getFloatTimeDomainData(TN.buf);const f=tnPitch(TN.buf,TN.ctx.sampleRate);
+ TN.an.getFloatTimeDomainData(TN.buf);
+ /* nothing at all coming in after a few seconds: say so, instead of looking like it's listening */
+ if(!TN.heard){for(let i=0;i<TN.buf.length;i+=8)if(Math.abs(TN.buf[i])>1e-6){TN.heard=true;break}
+  if(!TN.heard&&now-TN.t0>3000){TN.warned=true;$('#tnSay').textContent=TN.ctx.state!=='running'?'The sound is paused. Close the tuner and open it again.':"I can't hear the microphone. Close the tuner and open it again. Still nothing? A grown-up can check Settings › Apps › Safari › Microphone.";return}}
+ const f=tnPitch(TN.buf,TN.ctx.sampleRate);
  if(f==null||f<60||f>1000){TN.last=[];tnRender(null);return}
  TN.last.push(f);if(TN.last.length>5)TN.last.shift();const m=[...TN.last].sort((a,b)=>a-b)[TN.last.length>>1];tnRender(m)}
-async function tnStart(){if(TN.on)return;const say=$('#tnSay');
+async function tnStart(){if(TN.on||TN.starting)return;const say=$('#tnSay');
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say.textContent='This browser can\'t use the microphone. Use a clip-on tuner, or ask a grown-up.';return}
+ /* iPad and iPhone only let sound start right inside the tap, so start it before asking for the microphone */
+ const AC=window.AudioContext||window.webkitAudioContext;let ctx=null;try{ctx=new AC();ctx.resume().catch(()=>{})}catch(e){}
+ TN.starting=true;say.textContent='Asking to use the microphone…';
  try{TN.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
- catch(e){say.textContent='The tuner needs the microphone. Ask a grown-up to allow it (Settings › Safari › Microphone).';return}
- if($('#tunerOv').hidden){tnStop();return}
- const AC=window.AudioContext||window.webkitAudioContext;TN.ctx=new AC();await TN.ctx.resume();
+ catch(e){TN.starting=false;if(ctx)ctx.close().catch(()=>{});say.textContent='The tuner needs the microphone. Close the tuner, open it again and tap Allow. If it never asks, a grown-up can check Settings › Apps › Safari › Microphone.';return}
+ TN.starting=false;if($('#tunerOv').hidden){if(ctx)ctx.close().catch(()=>{});TN.stream.getTracks().forEach(t=>t.stop());TN.stream=null;return}
+ TN.ctx=ctx||new AC();if(TN.ctx.state!=='running'){try{await Promise.race([TN.ctx.resume(),new Promise(r=>setTimeout(r,800))])}catch(e){}}
  const src=TN.ctx.createMediaStreamSource(TN.stream);TN.an=TN.ctx.createAnalyser();TN.an.fftSize=4096;src.connect(TN.an);TN.buf=new Float32Array(TN.an.fftSize);
+ /* Safari only runs sound parts that lead to the speaker: send it there through a volume of zero */
+ const mute=TN.ctx.createGain();mute.gain.value=0;TN.an.connect(mute);mute.connect(TN.ctx.destination);
+ TN.heard=false;TN.warned=false;TN.t0=performance.now();say.textContent='Pluck one string at a time.';
  TN.on=true;$('#tnGo').hidden=true;$('#tnLive').hidden=false;tnRender(null);tnLoop()}
 function tnStop(){cancelAnimationFrame(TN.raf);TN.on=false;if(TN.stream)TN.stream.getTracks().forEach(t=>t.stop());TN.stream=null;if(TN.ctx){TN.ctx.close().catch(()=>{});TN.ctx=null}
  const g=$('#tnGo'),l=$('#tnLive');if(g)g.hidden=false;if(l)l.hidden=true}
@@ -703,6 +713,7 @@ function lsTick(){if(!LS.on)return;const c=S.wild.cur,o=$('#wild');
  if(!LS.prev)LS.prev=new Float32Array(LS.fd.length);let fx=0;
  for(let k=lo;k<hi;k++){const L=Math.log1p(30*Math.pow(10,LS.fd[k]/20));const d=L-LS.prev[k];if(d>0)fx+=d;LS.prev[k]=L}
  LS.small.getFloatTimeDomainData(LS.td);let rms=0;for(let i=0;i<LS.td.length;i++)rms+=LS.td[i]*LS.td[i];rms=Math.sqrt(rms/LS.td.length);
+ if(!LS.heard){if(rms>1e-6)LS.heard=true;else if(performance.now()-LS.t0>3000&&!LS.warned){LS.warned=true;lsSay("I can't hear the microphone. Tap Stop listening, then Listen again, or just tap Hit when you play it.")}}
  LS.fm+=(fx-LS.fm)*0.01;LS.flux.push([fx,now,rms]);if(LS.flux.length>40)LS.flux.shift();
  const F=LS.flux,n=F.length;
  if(LS.pend&&(now-LS.pend>=.45))lsJudge(LS.pend,LS.pend+.45);
@@ -712,12 +723,18 @@ function lsJudge(t,end){LS.pend=null;const now=LS.ctx.currentTime,sr=LS.ctx.samp
  const len=LS.bd.length,i0=Math.max(0,len-Math.round((now-(t+.05))*sr)),i1=Math.min(len,len-Math.round((now-Math.min(end,t+.45))*sr));
  const seg=i1-i0>=4096?LS.bd.subarray(i0,i1):LS.bd.subarray(Math.max(0,len-4096));
  lsUpdate(judgeStrum(seg,sr))}
-async function lsStart(){if(LS.on)return;const c=S.wild.cur;if(!c||!c.fight)return;
+async function lsStart(){if(LS.on||LS.starting)return;const c=S.wild.cur;if(!c||!c.fight)return;
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){lsSay('This browser can\'t use the microphone. Tap Hit when you play it.');return}
+ /* iPad and iPhone only let sound start right inside the tap, so start it before asking for the microphone */
+ const AC=window.AudioContext||window.webkitAudioContext;let ctx=null;try{ctx=new AC();ctx.resume().catch(()=>{})}catch(e){}
+ LS.starting=true;lsSay('Asking to use the microphone…');
  try{LS.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
- catch(e){lsSay('Listening needs the microphone. Ask a grown-up to allow it, or just tap Hit when you play it.');return}
- const AC=window.AudioContext||window.webkitAudioContext;LS.ctx=new AC();await LS.ctx.resume();const src=LS.ctx.createMediaStreamSource(LS.stream);
+ catch(e){LS.starting=false;if(ctx)ctx.close().catch(()=>{});lsSay('Listening needs the microphone. Tap Listen again and choose Allow, or just tap Hit when you play it.');return}
+ LS.starting=false;
+ LS.ctx=ctx||new AC();if(LS.ctx.state!=='running'){try{await Promise.race([LS.ctx.resume(),new Promise(r=>setTimeout(r,800))])}catch(e){}}const src=LS.ctx.createMediaStreamSource(LS.stream);
  LS.small=LS.ctx.createAnalyser();LS.small.fftSize=2048;LS.small.smoothingTimeConstant=0;LS.big=LS.ctx.createAnalyser();LS.big.fftSize=32768;src.connect(LS.small);src.connect(LS.big);
+ /* Safari only runs sound parts that lead to the speaker: send it there through a volume of zero */
+ const mute=LS.ctx.createGain();mute.gain.value=0;LS.small.connect(mute);LS.big.connect(mute);mute.connect(LS.ctx.destination);LS.heard=false;LS.warned=false;LS.t0=performance.now();
  LS.fd=new Float32Array(LS.small.frequencyBinCount);LS.td=new Float32Array(LS.small.fftSize);LS.bd=new Float32Array(LS.big.fftSize);
  Object.assign(LS,{on:true,prev:null,flux:[],fm:0,lastOn:-9,pend:null,hist:[],key:c.t0+''});
  const [C,D]=lsChords(c),r=lsRule(c);lsSay(r==='sw5'||r==='cd'?'Listening… play '+C+', then '+D+'!':r==='c10d10'?'Listening… strum '+C+' 10 times, then '+D+'!':'Listening… strum '+C+'!');

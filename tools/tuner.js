@@ -26,16 +26,26 @@ function tnRender(f){const el=$('#tnBody');if(!el)return;
  const now=performance.now();if(ok){if(!TN.hold)TN.hold=now;if(now-TN.hold>800&&!TN.done.has(k)){TN.done.add(k);SND.coin&&SND.coin();tnRender(f);tnDone()}}else TN.hold=0}
 function tnDone(){const all=TN.done.size===6;$('#tnAll').hidden=!all;$('#tnCount').textContent=TN.done.size+' of 6 strings in tune'}
 function tnLoop(){TN.raf=requestAnimationFrame(tnLoop);const now=performance.now();if(now-TN.t<70)return;TN.t=now;
- TN.an.getFloatTimeDomainData(TN.buf);const f=tnPitch(TN.buf,TN.ctx.sampleRate);
+ TN.an.getFloatTimeDomainData(TN.buf);
+ /* nothing at all coming in after a few seconds: say so, instead of looking like it's listening */
+ if(!TN.heard){for(let i=0;i<TN.buf.length;i+=8)if(Math.abs(TN.buf[i])>1e-6){TN.heard=true;break}
+  if(!TN.heard&&now-TN.t0>3000){TN.warned=true;$('#tnSay').textContent=TN.ctx.state!=='running'?'The sound is paused. Close the tuner and open it again.':"I can't hear the microphone. Close the tuner and open it again. Still nothing? A grown-up can check Settings › Apps › Safari › Microphone.";return}}
+ const f=tnPitch(TN.buf,TN.ctx.sampleRate);
  if(f==null||f<60||f>1000){TN.last=[];tnRender(null);return}
  TN.last.push(f);if(TN.last.length>5)TN.last.shift();const m=[...TN.last].sort((a,b)=>a-b)[TN.last.length>>1];tnRender(m)}
-async function tnStart(){if(TN.on)return;const say=$('#tnSay');
+async function tnStart(){if(TN.on||TN.starting)return;const say=$('#tnSay');
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say.textContent='This browser can\'t use the microphone. Use a clip-on tuner, or ask a grown-up.';return}
+ /* iPad and iPhone only let sound start right inside the tap, so start it before asking for the microphone */
+ const AC=window.AudioContext||window.webkitAudioContext;let ctx=null;try{ctx=new AC();ctx.resume().catch(()=>{})}catch(e){}
+ TN.starting=true;say.textContent='Asking to use the microphone…';
  try{TN.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
- catch(e){say.textContent='The tuner needs the microphone. Ask a grown-up to allow it (Settings › Safari › Microphone).';return}
- if($('#tunerOv').hidden){tnStop();return}
- const AC=window.AudioContext||window.webkitAudioContext;TN.ctx=new AC();await TN.ctx.resume();
+ catch(e){TN.starting=false;if(ctx)ctx.close().catch(()=>{});say.textContent='The tuner needs the microphone. Close the tuner, open it again and tap Allow. If it never asks, a grown-up can check Settings › Apps › Safari › Microphone.';return}
+ TN.starting=false;if($('#tunerOv').hidden){if(ctx)ctx.close().catch(()=>{});TN.stream.getTracks().forEach(t=>t.stop());TN.stream=null;return}
+ TN.ctx=ctx||new AC();if(TN.ctx.state!=='running'){try{await Promise.race([TN.ctx.resume(),new Promise(r=>setTimeout(r,800))])}catch(e){}}
  const src=TN.ctx.createMediaStreamSource(TN.stream);TN.an=TN.ctx.createAnalyser();TN.an.fftSize=4096;src.connect(TN.an);TN.buf=new Float32Array(TN.an.fftSize);
+ /* Safari only runs sound parts that lead to the speaker: send it there through a volume of zero */
+ const mute=TN.ctx.createGain();mute.gain.value=0;TN.an.connect(mute);mute.connect(TN.ctx.destination);
+ TN.heard=false;TN.warned=false;TN.t0=performance.now();say.textContent='Pluck one string at a time.';
  TN.on=true;$('#tnGo').hidden=true;$('#tnLive').hidden=false;tnRender(null);tnLoop()}
 function tnStop(){cancelAnimationFrame(TN.raf);TN.on=false;if(TN.stream)TN.stream.getTracks().forEach(t=>t.stop());TN.stream=null;if(TN.ctx){TN.ctx.close().catch(()=>{});TN.ctx=null}
  const g=$('#tnGo'),l=$('#tnLive');if(g)g.hidden=false;if(l)l.hidden=true}
