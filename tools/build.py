@@ -144,9 +144,8 @@ rep("Turn each song your teacher gives you into a boss and beat it in six stages
 rep("W.ch[c.c][0]+(st==='fight'?", "wtext(c)+(st==='fight'?")
 rep("pin:'',name:'',app:'guitar',roll:null", "pin:'',name:'',app:'guitar',chords:null,roll:null")
 rep("s.arch=+s.arch||0;s.app='guitar';", "s.arch=+s.arch||0;s.app='guitar';s.chords=Array.isArray(s.chords)?s.chords.map(x=>String(x).trim().slice(0,14).trim()).filter(Boolean).slice(0,12):null;if(s.chords&&!s.chords.length)s.chords=null;")
-rep('<h3>Reward shop</h3>', """<h3>Her chords</h3><p class="muted small">Pop-up monsters ask her to strum chords from this list. Put the chords she knows, separated by commas.</p>
- <div class="frow"><input id="chordsIn" maxlength="140" value="${esc(herChords().join(', '))}" aria-label="Her chords"><button class="btn" data-act="pp-chords">Save</button></div>
- <h3>Reward shop</h3>""")
+rep('<!--more-->', """<h3>Her chords</h3><p class="muted small">Pop-up monsters ask her to strum chords from this list. Put the chords she knows, separated by commas.</p>
+ <div class="frow"><input id="chordsIn" maxlength="140" value="${esc(herChords().join(', '))}" aria-label="Her chords"><button class="btn" data-act="pp-chords">Save</button></div>""")
 rep(" case 'pp-goal':{", """ case 'pp-chords':{const L=$('#chordsIn').value.split(',').map(x=>x.trim().slice(0,14).trim()).filter(Boolean).slice(0,12);if(!L.length){toast('Add at least one chord.');break}act(()=>{S.chords=L},{parent:true});renderParent();toast('Saved: '+L.join(', '));break}
  case 'pp-goal':{""")
 
